@@ -542,7 +542,7 @@ function MonthlyPage({
         </tbody>
       </table>
 
-      <div className="mt-10 grid grid-cols-2 gap-x-6 gap-y-10 text-center sm:grid-cols-4 sm:gap-6 print:grid-cols-4 print:gap-6">
+      <div className="mt-[74px] grid grid-cols-2 gap-x-6 gap-y-10 text-center sm:grid-cols-4 sm:gap-6 print:grid-cols-4 print:gap-6">
         {SIGNATURES.map((s) => (
           <span key={s} className="border-t border-black pt-1">{s}</span>
         ))}
@@ -721,7 +721,7 @@ function monthlySheet(wb: Workbook, p: Props, remarks: Record<string, string>) {
   put(ws, `D${t}`, allNoPoints(p.days) ? "" : p.days.reduce((s, x) => s + x.rm, 0), { bold: true, center: true });
   ws.getCell(`D${t}`).numFmt = '"RM"#,##0.00';
 
-  const s = t + 4;
+  const s = t + 5;
   // PREPARED BY | BRANCH MANAGER | CONFIRM BY | APPROVED BY, each over a signature line.
   [["A", "B"], ["C", "C"], ["D", "D"], ["E", "E"]].forEach(([a, b], i) => {
     put(ws, `${a}${s}`, SIGNATURES[i], { merge: a === b ? undefined : `${a}${s}:${b}${s}`, center: true, noBorder: true });
