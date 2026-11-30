@@ -57,8 +57,9 @@ describe("canEditItemNote", () => {
     for (const status of ["pending", "assigned", "out_for_delivery", "failed"]) expect(canEditItemNote({ ...job, status }, pt)).toBe(true);
     expect(canEditItemNote({ ...job, status: "delivered" }, admin)).toBe(false);
   });
-  it("is only for M- DOs, never drivers, never cancelled ones", () => {
-    expect(canEditItemNote({ ...job, do_no: "PTD-00012345" }, admin)).toBe(false);
+  it("works on any DO, never for drivers, never on cancelled ones", () => {
+    expect(canEditItemNote({ ...job, do_no: "PTD-00012345" }, admin)).toBe(true);
+    expect(canEditItemNote({ ...job, do_no: "SDO-000123" }, pt)).toBe(true);
     expect(canEditItemNote(job, { role: "driver", branch: "PT" })).toBe(false);
     expect(canEditItemNote({ ...job, cancelled: true }, admin)).toBe(false);
   });

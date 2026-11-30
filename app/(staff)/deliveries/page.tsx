@@ -22,7 +22,7 @@ import { ItemNote } from "@/components/ItemNote";
 import { ColumnTabs } from "@/components/ColumnTabs";
 import { OVERDUE_DAYS, OWN_BOOK_BRANCHES, daysBetween, lateSince, overdueWindow } from "@/lib/overdue";
 import { OUTSOURCE_TRAILER } from "@/lib/trailer";
-import { canEditItemNote, isIcbDo } from "@/lib/item-note";
+import { canEditItemNote } from "@/lib/item-note";
 
 const COLUMN_DOT: Record<DoStatus, string> = {
   pending: "bg-slate-400",
@@ -482,8 +482,8 @@ export default async function DeliveriesPage({
                         {mapAddress(j) && <p className="text-xs text-slate-500" title={j.map_address ? `AutoCount: ${j.address ?? t.noAddress}` : undefined}>{j.map_address && "📍 "}{mapAddress(j)}</p>}
                         {j.remarks && <p className="line-clamp-2 text-xs text-slate-500">📝 {j.remarks}</p>}
                         {j.instructions && <p className="line-clamp-2 text-xs text-slate-500">📋 {j.instructions}</p>}
-                        {/* M- DOs: AutoCount sends no items for invoices, so the office types them. */}
-                        {isIcbDo(j.do_no) && <ItemNote key={j.item_note ?? ""} doId={j.id} note={j.item_note ?? null} canEdit={canEditItemNote(j, profile)} />}
+                        {/* The office's remarks on any DO (Add / Edit remarks). */}
+                        <ItemNote key={j.item_note ?? ""} doId={j.id} note={j.item_note ?? null} canEdit={canEditItemNote(j, profile)} />
                         {!j.is_oc && (j.started_at || (j.status === "delivered" && j.delivered_at)) && (
                           <p className="text-xs font-medium text-slate-600">
                             ⏱ {j.started_at && T.out(fmtTime(j.started_at))}

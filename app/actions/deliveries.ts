@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { requireStaff } from "@/lib/auth";
-import { canEditItemNote, cleanItemNote, isIcbDo } from "@/lib/item-note";
+import { canEditItemNote, cleanItemNote } from "@/lib/item-note";
 import { OUTSOURCE_TRAILER, isOutsourceCompany } from "@/lib/trailer";
 import { driverLabel, fmtDate, todayMY } from "@/lib/format";
 import { mapsEnabled, updateDistances } from "@/lib/geo";
@@ -779,8 +779,8 @@ export async function setTrailer(doId: string, trailerId: string | null, company
 }
 
 /**
- * M- DOs (inter-company invoices): the office types the items, one per line ("Cement x 1 bag"), since
- * AutoCount sends none for invoices. Admins and the delivering (or helping) branch, until delivered.
+ * The office's remarks on a DO, one per line ("+ Add remarks"). Any DO; admins and the delivering (or
+ * helping) branch, until delivered.
  * Returns why not instead of throwing, so the message isn't hidden in production. lib/item-note.ts.
  */
 export async function saveItemNote(doId: string, text: string): Promise<FormState> {
@@ -789,13 +789,12 @@ export async function saveItemNote(doId: string, text: string): Promise<FormStat
     const note = cleanItemNote(text);
     const { data: d } = await supabase.from("delivery_orders").select("id, do_no, status, branch, helper_branch, cancelled, item_note").eq("id", doId).single();
     if (!d) return { error: "DO not found." };
-    if (!isIcbDo(d.do_no)) return { error: "Items can only be typed on M- DOs." };
-    if (d.status === "delivered") return { error: `${d.do_no} is delivered — its items can't change any more.` };
+    if (d.status === "delivered") return { error: `${d.do_no} is delivered — its remarks can't change any more.` };
     if (!canEditItemNote(d, profile)) return { error: notYourBranch(d.branch ?? "") };
     if (note === d.item_note) return undefined;
     const { error } = await supabase.from("delivery_orders").update({ item_note: note }).eq("id", doId);
     if (error) return { error: error.message };
-    await supabase.from("status_events").insert({ do_id: doId, status: d.status, note: `${d.do_no} items ${note ? "typed" : "cleared"}` });
+    await supabase.from("status_events").insert({ do_id: doId, status: d.status, note: `${d.do_no} remarks ${note ? "typed" : "cleared"}` });
   } catch (e) {
     unstable_rethrow(e);
     return { error: e instanceof Error ? e.message : "Could not save." };

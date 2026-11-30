@@ -6,7 +6,7 @@ import { ITEM_NOTE_MAX, itemNoteLines } from "@/lib/item-note";
 import { useStaffT } from "@/components/StaffLang";
 
 /**
- * M- DOs: remarks the office typed, one per line (shown as "Add remarks"; it began as typed items,
+ * The office's remarks on a DO, one per line ("+ Add remarks"; it began as typed items for M- DOs,
  * before AutoCount sent invoice items). Those allowed (lib/item-note.ts canEditItemNote) get a box to type or change them.
  */
 export function ItemNote({ doId, note, canEdit }: { doId: string; note: string | null; canEdit: boolean }) {
