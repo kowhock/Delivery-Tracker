@@ -134,7 +134,8 @@ export function JobCard({ job, driverName, lang = "en", locked = false, showPoin
           run(async () => {
             // All photos go up together; the first is the one the customer gets on WhatsApp.
             const stamp = Date.now();
-            const paths = await Promise.all(files.map((f, i) => uploadPhoto(`${job.id}/${stamp}-${i}.jpg`, f)));
+            // Photos picked from the gallery get "-g" so the office can see they weren't taken live (lib/collage-layout.ts).
+            const paths = await Promise.all(files.map(({ file, gallery }, i) => uploadPhoto(`${job.id}/${stamp}-${i}${gallery ? "-g" : ""}.jpg`, file)));
             await markDelivered(job.id, paths[0] ?? null, note);
           })} />}
 
@@ -158,16 +159,27 @@ export function JobCard({ job, driverName, lang = "en", locked = false, showPoin
 
 const MAX_PHOTOS = 6;
 
-function DeliverForm({ t, pending, onCancel, onSubmit }: { t: Dict; pending: boolean; onCancel: () => void; onSubmit: (files: File[], note: string) => void }) {
-  const [files, setFiles] = useState<File[]>([]);
+/** A photo for the delivery and whether it came from the phone's gallery (not the camera button). */
+type PickedPhoto = { file: File; gallery: boolean };
+
+function DeliverForm({ t, pending, onCancel, onSubmit }: { t: Dict; pending: boolean; onCancel: () => void; onSubmit: (files: PickedPhoto[], note: string) => void }) {
+  const [files, setFiles] = useState<PickedPhoto[]>([]);
   const [note, setNote] = useState("");
   // Small previews so the driver can see what they took (and remove a bad one).
   const [previews, setPreviews] = useState<string[]>([]);
   useEffect(() => {
-    const urls = files.map((f) => URL.createObjectURL(f));
+    const urls = files.map((f) => URL.createObjectURL(f.file));
     setPreviews(urls);
     return () => urls.forEach((u) => URL.revokeObjectURL(u));
   }, [files]);
+  // Set when the camera/picker came back without a photo, so the driver knows to try the gallery.
+  const [noPhoto, setNoPhoto] = useState(false);
+  const onPick = (gallery: boolean) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = [...(e.target.files ?? [])].filter((f) => f.size > 0).map((file) => ({ file, gallery }));
+    e.target.value = ""; // so the same photo can be picked again after removing it
+    setNoPhoto(picked.length === 0);
+    if (picked.length) setFiles((f) => [...f, ...picked].slice(0, MAX_PHOTOS));
+  };
   return (
     <div className="space-y-3">
       {previews.length > 0 && (
@@ -189,21 +201,20 @@ function DeliverForm({ t, pending, onCancel, onSubmit }: { t: Dict; pending: boo
         </div>
       )}
       {files.length < MAX_PHOTOS && (
-        <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white p-4 text-sm font-medium text-slate-600">
-          📷 {files.length ? t.addPhoto : t.takePhoto}
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            className="hidden"
-            onChange={(e) => {
-              const picked = [...(e.target.files ?? [])];
-              e.target.value = ""; // so the same photo can be picked again after removing it
-              setFiles((f) => [...f, ...picked].slice(0, MAX_PHOTOS));
-            }}
-          />
-        </label>
+        <>
+          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white p-4 text-sm font-medium text-slate-600">
+            📷 {files.length ? t.addPhoto : t.takePhoto}
+            <input type="file" accept="image/*" capture="environment" className="hidden" onChange={onPick(false)} />
+          </label>
+          {/* Fallback: on some phones the camera returns nothing (or the browser reloads while it's open),
+              so the driver can take the photo with the camera app and pick it here instead. */}
+          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5 text-sm text-slate-600">
+            🖼️ {t.fromGallery}
+            <input type="file" accept="image/*" multiple className="hidden" onChange={onPick(true)} />
+          </label>
+        </>
       )}
+      {noPhoto && <p className="text-sm text-amber-700">{t.noPhotoReturned}</p>}
       <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t.receivedBy} className="input" />
       <div className="grid grid-cols-2 gap-2">
         <button onClick={onCancel} className="btn-neutral">{t.cancel}</button>

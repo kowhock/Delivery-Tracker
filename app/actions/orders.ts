@@ -3,7 +3,7 @@
 import { requireStaff } from "@/lib/auth";
 import { deliveredOrSoldBy, lockedBranches } from "@/lib/branches";
 import type { DoItem, SalesOrder, StatusEvent } from "@/lib/types";
-import { podPhotoUrls } from "@/lib/pod";
+import { podPhotoUrls, type PodPhoto } from "@/lib/pod";
 
 // ---------- Sales order preview ---------------------------------------
 
@@ -40,7 +40,7 @@ export async function getDoItems(doId: string): Promise<DoItem[]> {
 }
 
 /** Signed links (valid 1 hour) to a DO's proof-of-delivery photos, for the DO popup. */
-export async function getPodPhotoUrls(doId: string): Promise<string[]> {
+export async function getPodPhotoUrls(doId: string): Promise<PodPhoto[]> {
   const { supabase } = await requireStaff();
   const { data: d } = await supabase.from("delivery_orders").select("pod_photo_path").eq("id", doId).single();
   if (!d?.pod_photo_path) return [];

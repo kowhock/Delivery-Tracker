@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { addOutstanding, clearOutstanding, getDoHistory, getDoItems, getPodPhotoUrls } from "@/app/actions";
 import { fmtDate, fmtDateTime, fmtQty } from "@/lib/format";
+import type { PodPhoto } from "@/lib/pod";
 import { HandOver, type HandOverInfo } from "@/components/HandOver";
 import { OfficeCancel } from "@/components/OfficeCancel";
 import { useStaffT } from "@/components/StaffLang";
@@ -76,7 +77,7 @@ export function DoOutstanding({
   const [isOpen, setOpen] = useState(false);
   const [items, setItems] = useState<DoItem[] | null>(null);
   const [events, setEvents] = useState<StatusEvent[] | null>(null);
-  const [photoUrls, setPhotoUrls] = useState<string[]>([]);
+  const [photoUrls, setPhotoUrls] = useState<PodPhoto[]>([]);
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
   const [adding, setAdding] = useState(false);
   const t = useStaffT();
@@ -153,10 +154,11 @@ export function DoOutstanding({
                   </div>
                   {photoUrls.length ? (
                     <div className="space-y-2">
-                      {photoUrls.map((url, i) => (
-                        <a key={url} href={url} target="_blank" rel="noreferrer" title={P.openFull} className="block">
+                      {photoUrls.map(({ url, gallery }, i) => (
+                        <a key={url} href={url} target="_blank" rel="noreferrer" title={P.openFull} className="relative block">
                           {/* eslint-disable-next-line @next/next/no-img-element -- signed Supabase link, not a static asset */}
                           <img src={url} alt={P.photoAlt(i + 1, doNo)} loading="lazy" className="max-h-80 w-full rounded-xl border border-slate-100 object-contain" />
+                          {gallery && <span title={P.fromGalleryTitle} className="absolute left-2 top-2 rounded bg-black/65 px-1.5 py-0.5 text-xs text-white">🖼️ {P.fromGallery}</span>}
                         </a>
                       ))}
                     </div>

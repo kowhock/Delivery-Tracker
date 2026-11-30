@@ -36,6 +36,12 @@ export function collageLayout(count: number, max = COLLAGE_MAX): { width: number
   return { width: COLLAGE_WIDTH, height: row(Math.ceil(n / 2)), cells };
 }
 
+/** A photo the driver picked from the phone's gallery instead of taking it with the camera button: "<time>-<n>-g.jpg". */
+export const isGalleryPhoto = (path: string) => path.endsWith("-g.jpg");
+
+/** The <n> in "<time>-<n>.jpg" / "<time>-<n>-g.jpg". */
+const photoNum = (name: string) => Number(name.slice(0, -4).split("-")[1]) || 0;
+
 /**
  * The photos of one delivery, in the order the driver took them: the files saved with the same
  * time stamp as the DO's first photo ("<time>-<n>.jpg", see components/JobCard.tsx).
@@ -43,12 +49,11 @@ export function collageLayout(count: number, max = COLLAGE_MAX): { width: number
 export function deliveryPhotos(names: string[], firstPath: string): string[] {
   const first = firstPath.split("/").pop() ?? "";
   const stamp = first.split("-")[0];
-  const num = (name: string) => Number(name.slice(stamp.length + 1, -4)) || 0;
-  const mine = names.filter((n) => n.endsWith(".jpg") && n.startsWith(`${stamp}-`)).sort((a, b) => num(a) - num(b));
+  const mine = names.filter((n) => n.endsWith(".jpg") && n.startsWith(`${stamp}-`)).sort((a, b) => photoNum(a) - photoNum(b));
   return mine.length ? mine : [first];
 }
 
-/** Photo file names ("<time>-<n>.jpg") in the order they were taken: by time, then by number (so -10 comes after -2). */
+/** Photo file names ("<time>-<n>.jpg", "-g" before .jpg if from the gallery) in the order they were taken: by time, then by number (so -10 comes after -2). */
 export function photoOrder(names: string[]): string[] {
   const key = (n: string) => n.slice(0, -4).split("-").map(Number);
   return names

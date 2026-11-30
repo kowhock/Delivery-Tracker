@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLLAGE_WIDTH, OFFICE_COLLAGE_MAX, collageLayout, deliveryPhotos, photoOrder } from "./collage-layout";
+import { COLLAGE_WIDTH, OFFICE_COLLAGE_MAX, collageLayout, deliveryPhotos, isGalleryPhoto, photoOrder } from "./collage-layout";
 
 describe("collageLayout", () => {
   it.each([1, 2, 3, 4, 5, 6])("keeps %i photo(s) inside the picture without overlapping", (n) => {
@@ -40,6 +40,17 @@ describe("deliveryPhotos", () => {
   it("takes only this delivery's photos, in the order they were taken", () => {
     const names = ["1700-10.jpg", "1700-2.jpg", "1700-0.jpg", "1700-1.jpg", "1600-0.jpg", "notes.txt"];
     expect(deliveryPhotos(names, "abc/1700-0.jpg")).toEqual(["1700-0.jpg", "1700-1.jpg", "1700-2.jpg", "1700-10.jpg"]);
+  });
+
+  it("keeps gallery photos (\"-g\") in their place in the order", () => {
+    const names = ["1700-2.jpg", "1700-1-g.jpg", "1700-0.jpg", "1700-10-g.jpg"];
+    expect(deliveryPhotos(names, "abc/1700-0.jpg")).toEqual(["1700-0.jpg", "1700-1-g.jpg", "1700-2.jpg", "1700-10-g.jpg"]);
+    expect(photoOrder(names)).toEqual(["1700-0.jpg", "1700-1-g.jpg", "1700-2.jpg", "1700-10-g.jpg"]);
+  });
+
+  it("tells gallery photos from camera photos", () => {
+    expect(isGalleryPhoto("abc/1700-1-g.jpg")).toBe(true);
+    expect(isGalleryPhoto("abc/1700-1.jpg")).toBe(false);
   });
 
   it("falls back to the first photo when the folder can't be read", () => {
