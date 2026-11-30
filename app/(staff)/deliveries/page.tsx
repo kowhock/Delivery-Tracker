@@ -202,11 +202,12 @@ export default async function DeliveriesPage({
       : j.trailer_id
         ? (trailers.find((x) => x.id === j.trailer_id) ?? { id: j.trailer_id, label: "?" })
         : null;
-  // Newest first across all statuses (as one query would give); cards still read oldest → newest.
+  // Newest first across all statuses (as one query would give); cards still read oldest → newest,
+  // except in a search, where the latest DO comes first.
   const newestFirst = (perStatus.flatMap((r) => r.data ?? []) as DeliveryOrder[]).sort(
     (a, b) => b.delivery_date.localeCompare(a.delivery_date) || b.created_at.localeCompare(a.created_at)
   );
-  const jobs = await withStartedAt(supabase, newestFirst.reverse());
+  const jobs = await withStartedAt(supabase, term ? newestFirst : newestFirst.reverse());
   const countOf = (r: (typeof perStatus)[number]) => r.count ?? r.data?.length ?? 0;
   // What this view can load (for "Load more"), and the Unassigned tabs' counts.
   const available = perStatus.reduce((n, r) => n + countOf(r), 0);
