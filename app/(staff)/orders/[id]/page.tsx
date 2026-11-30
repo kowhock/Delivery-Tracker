@@ -185,6 +185,11 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
                           <img src={url} alt={`Proof of delivery ${i + 1}`} className="h-24 rounded-lg border border-slate-200 object-cover" />
                         </a>
                       ))}
+                      {photoUrls[d.id].length > 1 && (
+                        <a href={`/api/pod/${d.id}/collage`} target="_blank" rel="noreferrer" className="self-end text-sm text-brand-700 hover:underline">
+                          🖼 View all as one picture
+                        </a>
+                      )}
                     </div>
                   )}
                 </div>

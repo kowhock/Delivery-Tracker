@@ -1,7 +1,7 @@
 import "server-only";
-import sharp from "sharp";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { COLLAGE_MAX, collageLayout, deliveryPhotos } from "./collage-layout";
+import { COLLAGE_MAX, deliveryPhotos } from "./collage-layout";
+import { buildCollage } from "./pod-collage";
 
 /** WhatsApp's limit for an image is 5 MB; stay under it. */
 const MAX_BYTES = 4.5 * 1024 * 1024;
@@ -19,24 +19,9 @@ export async function whatsappPhotoUrl(supabase: SupabaseClient, doId: string, f
     const names = deliveryPhotos((files ?? []).map((f) => f.name), firstPath).slice(0, COLLAGE_MAX);
     if (names.length < 2) return await sign(firstPath);
 
-    const photos = await Promise.all(
-      names.map(async (name) => {
-        const { data, error } = await supabase.storage.from("pod").download(`${doId}/${name}`);
-        if (error || !data) throw new Error(error?.message ?? "download failed");
-        return Buffer.from(await data.arrayBuffer());
-      })
-    );
-    const layout = collageLayout(photos.length);
-    const tiles = await Promise.all(
-      photos.map(async (buf, i) => {
-        const c = layout.cells[i];
-        // Whole photo inside its box (no cropping), turned the right way up, white around it.
-        const input = await sharp(buf).rotate().resize(c.width, c.height, { fit: "contain", background: "#ffffff" }).toBuffer();
-        return { input, left: c.left, top: c.top };
-      })
-    );
-    const canvas = sharp({ create: { width: layout.width, height: layout.height, channels: 3, background: "#ffffff" } }).composite(tiles);
-    let jpg = await canvas.clone().jpeg({ quality: 85, mozjpeg: true }).toBuffer();
+    const built = await buildCollage(supabase, names.map((name) => `${doId}/${name}`), COLLAGE_MAX);
+    const { canvas } = built;
+    let { jpg } = built;
     if (jpg.length > MAX_BYTES) jpg = await canvas.clone().jpeg({ quality: 70, mozjpeg: true }).toBuffer();
     if (jpg.length > MAX_BYTES) return await sign(firstPath);
 

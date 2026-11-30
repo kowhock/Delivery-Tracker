@@ -7,13 +7,15 @@
  * Photos are fitted inside their cell (never cropped or stretched), on white.
  */
 export const COLLAGE_MAX = 6;
+/** The office's "View all as one picture" (app/api/pod/[id]/collage) takes every photo of the DO, redeliveries too. */
+export const OFFICE_COLLAGE_MAX = 12;
 export const COLLAGE_WIDTH = 2000;
 const GAP = 16;
 
 export type Cell = { left: number; top: number; width: number; height: number };
 
-export function collageLayout(count: number): { width: number; height: number; cells: Cell[] } {
-  const n = Math.max(1, Math.min(count, COLLAGE_MAX));
+export function collageLayout(count: number, max = COLLAGE_MAX): { width: number; height: number; cells: Cell[] } {
+  const n = Math.max(1, Math.min(count, max));
   if (n === 1) {
     const w = COLLAGE_WIDTH - 2 * GAP;
     const h = Math.round((w * 4) / 3);
@@ -44,4 +46,16 @@ export function deliveryPhotos(names: string[], firstPath: string): string[] {
   const num = (name: string) => Number(name.slice(stamp.length + 1, -4)) || 0;
   const mine = names.filter((n) => n.endsWith(".jpg") && n.startsWith(`${stamp}-`)).sort((a, b) => num(a) - num(b));
   return mine.length ? mine : [first];
+}
+
+/** Photo file names ("<time>-<n>.jpg") in the order they were taken: by time, then by number (so -10 comes after -2). */
+export function photoOrder(names: string[]): string[] {
+  const key = (n: string) => n.slice(0, -4).split("-").map(Number);
+  return names
+    .filter((n) => n.endsWith(".jpg"))
+    .sort((a, b) => {
+      const [ta, ia = 0] = key(a);
+      const [tb, ib = 0] = key(b);
+      return ta - tb || ia - ib || a.localeCompare(b);
+    });
 }

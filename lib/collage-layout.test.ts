@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLLAGE_WIDTH, collageLayout, deliveryPhotos } from "./collage-layout";
+import { COLLAGE_WIDTH, OFFICE_COLLAGE_MAX, collageLayout, deliveryPhotos, photoOrder } from "./collage-layout";
 
 describe("collageLayout", () => {
   it.each([1, 2, 3, 4, 5, 6])("keeps %i photo(s) inside the picture without overlapping", (n) => {
@@ -26,6 +26,14 @@ describe("collageLayout", () => {
   it("never goes past 6 photos", () => {
     expect(collageLayout(9).cells).toHaveLength(6);
   });
+
+  it("takes up to 12 for the office's one-picture download, still two columns", () => {
+    const { cells, height } = collageLayout(9, OFFICE_COLLAGE_MAX);
+    expect(cells).toHaveLength(9);
+    expect(new Set(cells.map((c) => c.left)).size).toBe(3); // 2 columns + the centred odd last one
+    expect(Math.max(...cells.map((c) => c.top + c.height))).toBeLessThanOrEqual(height);
+    expect(collageLayout(20, OFFICE_COLLAGE_MAX).cells).toHaveLength(12);
+  });
 });
 
 describe("deliveryPhotos", () => {
@@ -36,5 +44,11 @@ describe("deliveryPhotos", () => {
 
   it("falls back to the first photo when the folder can't be read", () => {
     expect(deliveryPhotos([], "abc/1700-0.jpg")).toEqual(["1700-0.jpg"]);
+  });
+});
+
+describe("photoOrder", () => {
+  it("orders by time then photo number, redeliveries after the first try, skipping non-photos", () => {
+    expect(photoOrder(["1800-0.jpg", "1700-10.jpg", "1700-2.jpg", "1700-0.jpg", "notes.txt"])).toEqual(["1700-0.jpg", "1700-2.jpg", "1700-10.jpg", "1800-0.jpg"]);
   });
 });

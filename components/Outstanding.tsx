@@ -143,7 +143,14 @@ export function DoOutstanding({
               {open.length > 0 && <OpenList open={open} />}
               {photo && (
                 <div>
-                  <h3 className="mb-1 font-semibold">{P.pod}{photoUrls.length > 1 && P.photos(photoUrls.length)}</h3>
+                  <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="font-semibold">{P.pod}{photoUrls.length > 1 && P.photos(photoUrls.length)}</h3>
+                    {photoUrls.length > 1 && (
+                      <a href={`/api/pod/${doId}/collage`} target="_blank" rel="noreferrer" title={P.viewAllTitle} className="text-sm text-brand-700 hover:underline">
+                        🖼 {P.viewAll}
+                      </a>
+                    )}
+                  </div>
                   {photoUrls.length ? (
                     <div className="space-y-2">
                       {photoUrls.map((url, i) => (
