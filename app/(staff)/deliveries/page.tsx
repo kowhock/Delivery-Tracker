@@ -129,7 +129,9 @@ export default async function DeliveriesPage({
     if (!showSupplier) query = query.eq("supplier_delivery", false);
     if (locked) query = query.or(deliveredOrSoldBy(locked));
     if (term) query = query.or(["do_no", "customer_name", "address", "map_address"].map((c) => `${c}.ilike.%${term}%`).join(","));
-    // A search ignores the picked dates, so a DO is found whatever day it's on.
+    // A search ignores the picked dates, so a DO is found whatever day it's on. So does Failed (the tab and its
+    // red count): a failed DO stays there whatever day it failed on, until it's redelivered or cancelled.
+    const anyDate = !!term || (st.length === 1 && st[0] === "failed");
     if (unassigned === "overdue") {
       // Planned for today or earlier, and dated (planned day or DO date) before the dates on screen…
       query = query.lte("delivery_date", today).or(`delivery_date.lt.${from},doc_date.lt.${from}`);
@@ -137,8 +139,8 @@ export default async function DeliveriesPage({
       const since = (d: string) => `delivery_date.gte.${d},or(doc_date.is.null,doc_date.gte.${d})`;
       query = query.or(`and(${since(overdueFrom)})`).or(`branch.in.(${OWN_BOOK_BRANCHES.join(",")}),and(${since(mBookFrom)})`);
     } else {
-      if (from && !term) query = query.gte("delivery_date", from);
-      if (to && !term) query = query.lte("delivery_date", to);
+      if (from && !anyDate) query = query.gte("delivery_date", from);
+      if (to && !anyDate) query = query.lte("delivery_date", to);
       // New: DO date inside the dates on screen (or none, e.g. special DOs), or planned for a later day.
       if (unassigned === "new") query = query.or(`doc_date.is.null,doc_date.gte.${from},delivery_date.gt.${today}`);
     }
@@ -255,7 +257,7 @@ export default async function DeliveriesPage({
   const dateParams = isToday ? {} : { from, to };
   const hidden = (params: Record<string, string | undefined>) =>
     Object.entries(params).map(([k, v]) => v !== undefined && <input key={k} type="hidden" name={k} value={v} />);
-  const rangeLabel = term ? `${T.matching(term)} · ${T.allDates}` : (isToday
+  const rangeLabel = term ? `${T.matching(term)} · ${T.allDates}` : show === "failed" ? T.failedAllDates : (isToday
       ? T.todayOn(date(today))
       : isThisWeek
         ? T.thisWeekRange(date(weekFrom), date(weekTo))

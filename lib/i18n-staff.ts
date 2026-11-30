@@ -72,6 +72,7 @@ const en = {
   deliveries: {
     title: "Deliveries",
     matching: (term: string) => `Matching "${term}"`,
+    failedAllDates: "Waiting to redeliver · all dates",
     todayOn: (date: string) => `Today, ${date}`,
     thisWeekRange: (from: string, to: string) => `This week, ${from} – ${to}`,
     crossOf: (b: string) => `${b} cross-branch (delivered by other branches)`,
@@ -241,13 +242,13 @@ const en = {
     optional: "(optional)",
   },
 
-  // Typed items on M- DOs
+  // Remarks typed on M- DOs (their items now come from AutoCount)
   itemNote: {
-    add: "+ Add items",
-    edit: "Edit items",
-    save: "Save items",
-    aria: "Items",
-    placeholder: "One item per line, e.g.\nCement x 1 bag\nBRC A6 x 2 pcs",
+    add: "+ Add remarks",
+    edit: "Edit remarks",
+    save: "Save remarks",
+    aria: "Remarks",
+    placeholder: "Remarks for this DO",
   },
 
   // Date range picker
@@ -468,6 +469,7 @@ const zh: StaffDict = {
   deliveries: {
     title: "送货",
     matching: (term) => `搜索 "${term}"`,
+    failedAllDates: "等待重新送货 · 所有日期",
     todayOn: (date) => `今天，${date}`,
     thisWeekRange: (from, to) => `本周，${from} – ${to}`,
     crossOf: (b) => `${b} 跨分行（由其他分行送货）`,
@@ -634,11 +636,11 @@ const zh: StaffDict = {
   },
 
   itemNote: {
-    add: "+ 添加货品",
-    edit: "修改货品",
-    save: "保存货品",
-    aria: "货品",
-    placeholder: "每行一项，例如：\nCement x 1 bag\nBRC A6 x 2 pcs",
+    add: "+ 添加备注",
+    edit: "修改备注",
+    save: "保存备注",
+    aria: "备注",
+    placeholder: "这张 DO 的备注，每行一项",
   },
 
   range: {

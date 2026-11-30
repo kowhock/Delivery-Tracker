@@ -6,8 +6,8 @@ import { ITEM_NOTE_MAX, itemNoteLines } from "@/lib/item-note";
 import { useStaffT } from "@/components/StaffLang";
 
 /**
- * M- DOs: the items the office typed, one per line ("Cement x 1 bag"); AutoCount sends none for
- * invoices. Those allowed (lib/item-note.ts canEditItemNote) get a box to type or change them.
+ * M- DOs: remarks the office typed, one per line (shown as "Add remarks"; it began as typed items,
+ * before AutoCount sent invoice items). Those allowed (lib/item-note.ts canEditItemNote) get a box to type or change them.
  */
 export function ItemNote({ doId, note, canEdit }: { doId: string; note: string | null; canEdit: boolean }) {
   const [editing, setEditing] = useState(false);
@@ -67,7 +67,7 @@ export function ItemNote({ doId, note, canEdit }: { doId: string; note: string |
     <div className="rounded bg-slate-50 px-1.5 py-1 text-xs">
       {lines.length > 0 && (
         <ul className="space-y-0.5 text-slate-700">
-          {lines.map((l, i) => <li key={i}>📦 {l}</li>)}
+          {lines.map((l, i) => <li key={i}>📝 {l}</li>)}
         </ul>
       )}
       {canEdit && (
