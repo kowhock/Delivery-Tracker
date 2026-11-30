@@ -7,7 +7,7 @@ import { canEditItemNote, cleanItemNote, isIcbDo } from "@/lib/item-note";
 import { OUTSOURCE_TRAILER, isOutsourceCompany } from "@/lib/trailer";
 import { driverLabel, fmtDate, todayMY } from "@/lib/format";
 import { mapsEnabled, updateDistances } from "@/lib/geo";
-import { BRANCHES, branchFromDoNo, branchName, branchToSave, canPlan } from "@/lib/branches";
+import { BRANCHES, branchFromDoNo, branchName, branchToSave, canPlan, isFranchise, lockedBranches, userBranches } from "@/lib/branches";
 import { TIME_SLOTS, type DoStatus, type FormState, type Profile } from "@/lib/types";
 import {
   SPECIAL_REASONS,
@@ -29,6 +29,8 @@ import {
 import { checkBranchDriver, nextTrip, notYourBranch } from "./_shared";
 import { NO_POINTS_ACCESS, canEditPoints, isStaffAccess, type StaffAccess } from "@/lib/access";
 import { pointsForKm } from "@/lib/commission";
+
+const FRANCHISE_NO_HAND_OVER = "Franchise DOs are delivered by the franchise itself and can't be handed over.";
 
 // ---------- Delivery orders (staff) ----------------------------------
 
@@ -216,6 +218,7 @@ export async function voidSpecialDo(id: string, reason: string) {
   const { data: d } = await supabase.from("delivery_orders").select(SPECIAL_COLUMNS).eq("id", id).single();
   if (!d || d.source !== "special") throw new Error("Special DO not found.");
   if (d.voided_at) throw new Error(`${d.do_no} is already void.`);
+  if (!canPlan(profile.branch, d.branch)) throw new Error(notYourBranch(d.branch ?? ""));
   const { error } = await supabase
     .from("delivery_orders")
     .update({ cancelled: true, voided_at: new Date().toISOString(), voided_by: user.id })
@@ -259,6 +262,13 @@ export async function setStaffAccess(profileId: string, access: StaffAccess, all
   const { supabase, profile } = await requireStaff();
   if (profile.role !== "admin") throw new Error("Only an admin can change this.");
   if (!isStaffAccess(access)) throw new Error("Unknown permission.");
+  // An admin with a branch only manages dispatchers who belong to their branches alone.
+  const locked = lockedBranches(profile);
+  if (locked) {
+    const { data: target } = await supabase.from("profiles").select("branch").eq("id", profileId).maybeSingle();
+    const theirs = userBranches(target?.branch);
+    if (!theirs.length || theirs.some((b) => !locked.includes(b))) throw new Error("That dispatcher isn't in your branch.");
+  }
   const { data, error } = await supabase.from("profiles").update({ [access]: allowed }).eq("id", profileId).eq("role", "dispatcher").select("id");
   if (error) throw new Error(error.message);
   if (!data?.length) throw new Error("That dispatcher wasn't found.");
@@ -276,6 +286,8 @@ export async function setBranchPoints(branch: string, on: boolean): Promise<numb
   const { supabase, user, profile } = await requireStaff();
   if (profile.role !== "admin") throw new Error("Only an admin can change this.");
   if (!BRANCHES.some((b) => b.code === branch)) throw new Error("Unknown branch.");
+  const locked = lockedBranches(profile);
+  if (locked && !locked.includes(branch)) throw new Error(notYourBranch(branch));
   const { error } = await supabase
     .from("branch_settings")
     .upsert({ branch, points_off: !on, updated_by: user.id, updated_at: new Date().toISOString() });
@@ -323,7 +335,7 @@ export async function linkSpecialDo(id: string, doNo: string) {
   if (!d || d.source !== "special") throw new Error("Special DO not found.");
   if (d.voided_at) throw new Error(`${d.do_no} is void.`);
   if (isGoodsReason(d.special_reason)) throw new Error(`${SPECIAL_REASONS[d.special_reason as SpecialReason]} special orders aren't AutoCount DOs and can't be linked.`);
-  if (d.created_by !== user.id && profile.role !== "admin" && !canPlan(profile.branch, d.branch)) throw new Error(notYourBranch(d.branch ?? ""));
+  if (d.created_by !== user.id && !canPlan(profile.branch, d.branch)) throw new Error(notYourBranch(d.branch ?? ""));
 
   const { error } = await supabase.rpc("link_special_do", { p_special: id, p_do_no: no });
   if (error) throw new Error(error.message);
@@ -609,7 +621,8 @@ export async function setHelperBranch(doId: string, helper: string | null) {
   if (!d) throw new Error("DO not found.");
   if (!d.branch) throw new Error("This DO has no branch, so any branch can plan it already.");
   if (!canPlan(profile.branch, d.branch)) throw new Error(`Only ${branchName(d.branch)} can hand this DO over.`);
-  if (helper !== null && (helper === d.branch || !BRANCHES.some((b) => b.code === helper && b.store))) throw new Error("Pick another branch.");
+  if (helper !== null && isFranchise(d.branch)) throw new Error(FRANCHISE_NO_HAND_OVER);
+  if (helper !== null && (helper === d.branch || isFranchise(helper) || !BRANCHES.some((b) => b.code === helper && b.store))) throw new Error("Pick another branch.");
   if (helper === d.helper_branch) return;
   if (d.cancelled) throw new Error("This DO is cancelled in AutoCount.");
   if (d.is_oc) throw new Error("O/C DOs are collected at the store, so they can't be handed over.");
@@ -642,7 +655,8 @@ async function officeCancelDo(doId: string) {
     .eq("id", doId)
     .single();
   if (!d) throw new Error("DO not found.");
-  if (profile.role !== "admin" && !canPlan(profile.branch, d.branch)) throw new Error(`Only ${branchName(d.branch)} or an admin can do this.`);
+  // canPlan: admins without a branch reach every DO; an admin with a branch only that branch's.
+  if (!canPlan(profile.branch, d.branch)) throw new Error(`Only ${branchName(d.branch)} or an admin can do this.`);
   return { supabase, user, d };
 }
 
@@ -700,6 +714,7 @@ export async function setTrailer(doId: string, trailerId: string | null, company
     .single();
   if (!d) throw new Error("DO not found.");
   if (!canPlan(profile.branch, d.branch)) throw new Error(`Only ${branchName(d.branch)} can put this DO on a trailer.`);
+  if (trailerId !== null && isFranchise(d.branch)) throw new Error(FRANCHISE_NO_HAND_OVER);
   if (d.cancelled || d.voided_at) throw new Error("This DO is cancelled.");
   const current: string | null = d.outsource_trailer ? OUTSOURCE_TRAILER : d.trailer_id;
   if (trailerId === current && (trailerId !== OUTSOURCE_TRAILER || company === d.outsource_name)) return;

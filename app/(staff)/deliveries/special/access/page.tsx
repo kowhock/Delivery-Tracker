@@ -2,15 +2,21 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { StaffAccessToggle } from "@/components/StaffAccessToggle";
 import { BranchPointsToggle } from "@/components/BranchPointsToggle";
-import { LORRY_BRANCHES } from "@/lib/branches";
+import { LORRY_BRANCHES, lockedBranches, userBranches } from "@/lib/branches";
 
-/** Admin: what each dispatcher may do beyond the usual (lib/access.ts). Admins always can. */
+/**
+ * Admin: what each dispatcher may do beyond the usual (lib/access.ts). Admins always can.
+ * An admin with a branch (e.g. a franchise's) sees only their branch's dispatchers and points switch.
+ */
 export default async function AdminAccessPage() {
-  const { supabase } = await requireAdmin();
+  const { supabase, profile } = await requireAdmin();
+  const locked = lockedBranches(profile);
   const { data } = await supabase.from("profiles").select("id, full_name, branch, sdo_goods, points_edit").eq("role", "dispatcher").order("full_name");
   const { data: settings } = await supabase.from("branch_settings").select("branch").eq("points_off", true);
   const pointsOff = new Set((settings ?? []).map((r) => r.branch as string));
-  const dispatchers = (data ?? []) as { id: string; full_name: string; branch: string | null; sdo_goods: boolean | null; points_edit: boolean | null }[];
+  const dispatchers = ((data ?? []) as { id: string; full_name: string; branch: string | null; sdo_goods: boolean | null; points_edit: boolean | null }[])
+    .filter((d) => !locked || (userBranches(d.branch).length > 0 && userBranches(d.branch).every((b) => locked.includes(b))));
+  const branches = LORRY_BRANCHES.filter((b) => !locked || locked.includes(b.code));
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -52,7 +58,7 @@ export default async function AdminAccessPage() {
         </p>
       </div>
       <div className="card divide-y divide-slate-100">
-        {LORRY_BRANCHES.map((b) => (
+        {branches.map((b) => (
           <BranchPointsToggle key={b.code} branch={b.code} name={b.name} on={!pointsOff.has(b.code)} />
         ))}
       </div>

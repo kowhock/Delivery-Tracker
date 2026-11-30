@@ -38,13 +38,17 @@ describe("itemNoteLines", () => {
 
 describe("canEditItemNote", () => {
   const job = { do_no: "M-PT-00000483", status: "assigned", branch: "PT", helper_branch: null };
-  const admin = { role: "admin", branch: "GP" };
+  const admin = { role: "admin", branch: null };
   const pt = { role: "dispatcher", branch: "PT" };
   const gp = { role: "dispatcher", branch: "GP" };
   it("lets admins and the delivering branch edit", () => {
     expect(canEditItemNote(job, admin)).toBe(true);
     expect(canEditItemNote(job, pt)).toBe(true);
     expect(canEditItemNote(job, gp)).toBe(false);
+  });
+  it("keeps an admin with a branch to that branch", () => {
+    expect(canEditItemNote(job, { role: "admin", branch: "GLG" })).toBe(false);
+    expect(canEditItemNote(job, { role: "admin", branch: "PT" })).toBe(true);
   });
   it("lets the branch it was handed over to edit", () => {
     expect(canEditItemNote({ ...job, helper_branch: "GP" }, gp)).toBe(true);

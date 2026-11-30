@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { canEditPoints } from "@/lib/access";
-import { lockedBranches, pageBranch, userBranches } from "@/lib/branches";
+import { hidesPoints, lockedBranches, pageBranch, userBranches } from "@/lib/branches";
 import { dateRange, todayMY } from "@/lib/format";
 import type { DeliveryOrder, Profile } from "@/lib/types";
 import { DriverTrips, type DriverStats } from "@/components/DriverTrips";
 import { CalculatePointsButton } from "@/components/PointsEditor";
 import { dayTotals, sumDays, withTripPoints } from "@/lib/commission";
-import { mapsEnabled } from "@/lib/geo";
+import { mapsEnabled, pointsOffBranches } from "@/lib/geo";
 import { withStartedAt } from "@/lib/delivery-times";
 import { failedAttempts } from "@/lib/attempts";
 import { RealtimeRefresh } from "@/components/RealtimeRefresh";
@@ -50,11 +50,13 @@ export default async function DriversPage({
 
   let jobs: DeliveryOrder[] = [];
   const stats: Record<string, DriverStats> = {};
+  // Branches with points off (Admin access): their DOs that earn nothing show no points (lib/branches.ts hidesPoints).
+  const off = await pointsOffBranches(supabase);
   if (drivers.length) {
     // Commission counts each DO on the day it was assigned (delivery_date), like the trip form.
     const { data: deliveredRows } = await supabase
       .from("delivery_orders")
-      .select("id, driver_id, delivery_date, trip_no, delivered_at, points, points_manual")
+      .select("id, driver_id, delivery_date, trip_no, delivered_at, points, points_manual, branch")
       .in("driver_id", drivers.map((d) => d.id))
       .eq("status", "delivered")
       .eq("cancelled", false)
@@ -64,7 +66,9 @@ export default async function DriversPage({
     const failed = await failedAttempts(supabase, drivers.map((d) => d.id), dates[0], dates[dates.length - 1]);
     for (const d of drivers) {
       const mine = withTripPoints([...(deliveredRows ?? []), ...failed].filter((r) => r.driver_id === d.id));
-      if (mine.length) stats[d.id] = sumDays(dayTotals(mine));
+      // No total when none of their DOs earn points because of the branch (e.g. a Pengerang driver);
+      // those DOs count as 0, not as "need points".
+      if (mine.length && !mine.every((r) => hidesPoints(r, off))) stats[d.id] = sumDays(dayTotals(mine.map((r) => (hidesPoints(r, off) ? { ...r, points: 0 } : r))));
     }
 
     const { data } = await supabase
@@ -80,7 +84,7 @@ export default async function DriversPage({
     jobs = await withStartedAt(supabase, (data ?? []) as DeliveryOrder[]);
   }
   const done = jobs.filter((j) => j.status === "delivered").length;
-  const missingPoints = jobs.filter((j) => j.points == null && !j.points_manual).map((j) => j.id);
+  const missingPoints = jobs.filter((j) => j.points == null && !j.points_manual && !hidesPoints(j, off)).map((j) => j.id);
 
   return (
     <div className="space-y-5">
@@ -124,7 +128,7 @@ export default async function DriversPage({
           {T.noDrivers(branch || null)} (<code>profiles.branch</code>).
         </div>
       ) : (
-        <DriverTrips drivers={drivers} dates={dates} jobs={jobs} stats={stats} canEditPoints={canEditPoints(profile)} history={profile.role === "admin"} />
+        <DriverTrips drivers={drivers} dates={dates} jobs={jobs} stats={stats} pointsOff={[...off]} canEditPoints={canEditPoints(profile)} history={profile.role === "admin"} />
       )}
     </div>
   );

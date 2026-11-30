@@ -7,6 +7,7 @@ import { BranchTags } from "./DocLinks";
 import { DoOutstanding } from "./Outstanding";
 import { PointsEditor } from "./PointsEditor";
 import { mapAddress } from "@/lib/format";
+import { hidesPoints } from "@/lib/branches";
 import { withTripPoints } from "@/lib/commission";
 import { doMatches } from "@/lib/search";
 import { dayDmy } from "@/lib/date-range";
@@ -33,6 +34,7 @@ export function DriverTrips({
   dates,
   jobs: initial,
   stats,
+  pointsOff = [],
   canEditPoints = false,
   history = false,
 }: {
@@ -40,12 +42,15 @@ export function DriverTrips({
   dates: string[];
   jobs: DeliveryOrder[];
   stats: Record<string, DriverStats>;
+  /** Branches with points off (Admin access): their DOs that earn nothing get no ⭐ chip. */
+  pointsOff?: string[];
   /** May change points (lib/access.ts). */
   canEditPoints?: boolean;
   /** Admins: the DO popup also lists who changed the DO and when (same as on Deliveries). */
   history?: boolean;
 }) {
   const [jobs, setJobs] = useState(initial);
+  const off = new Set(pointsOff);
   const t = useStaffT();
   const T = t.drivers;
   useEffect(() => setJobs(initial), [initial]);
@@ -258,7 +263,9 @@ export function DriverTrips({
                 {/* M- DOs: the items the office typed (AutoCount sends none for invoices). */}
                 {j.item_note && <p className="line-clamp-3 whitespace-pre-line rounded bg-slate-50 px-1.5 py-0.5 text-slate-700">📦 {j.item_note}</p>}
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <PointsEditor job={j} extraStop={extraStops.has(j.id)} canEdit={canEditPoints} onEditing={(on) => setEditingPoints(on ? j.id : null)} />
+                  {!hidesPoints(j, off) && (
+                    <PointsEditor job={j} extraStop={extraStops.has(j.id)} canEdit={canEditPoints} onEditing={(on) => setEditingPoints(on ? j.id : null)} />
+                  )}
                   <BranchTags job={j} />
                 </div>
                 {j.status === "failed" && j.failed_reason && <p className="text-rose-600">{j.failed_reason}</p>}

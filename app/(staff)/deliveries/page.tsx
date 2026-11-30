@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { driverLabel, fmtDate, fmtDateTime, fmtTime, mapAddress, todayMY, weekRange } from "@/lib/format";
 import { withStartedAt } from "@/lib/delivery-times";
-import { BRANCHES, RETIRED_DO_PREFIXES, branchName, canPlan, deliveredOrSoldBy, driversForBranch, lockedBranches, pageBranch, userBranches } from "@/lib/branches";
+import { BRANCHES, RETIRED_DO_PREFIXES, branchName, canPlan, isFranchise, deliveredOrSoldBy, driversForBranch, lockedBranches, pageBranch, userBranches } from "@/lib/branches";
 import { DO_STATUSES, TIME_SLOTS, lorryLabel, type DeliveryOrder, type DoStatus, type Lorry, type Outstanding, type Profile } from "@/lib/types";
 import { getStaffT } from "@/lib/staff-lang";
 import { AssignDriver } from "@/components/AssignDriver";
@@ -429,7 +429,7 @@ export default async function DeliveriesPage({
                     const late = j.status !== "delivered" && j.delivery_date < today;
                     const open = j.outstanding ?? [];
                     // "Mark cancelled" (AutoCount cancelled it, the sync missed it): the DO's own branch or an admin, before it's on the road.
-                    const canOfficeCancel = j.source === "autocount" && (profile.role === "admin" || canPlan(profile.branch, j.branch))
+                    const canOfficeCancel = j.source === "autocount" && canPlan(profile.branch, j.branch)
                       && (j.office_cancelled_at ? true : PLANNABLE.includes(j.status) && !j.cancelled);
                     return (
                       <article key={j.id} className={`card space-y-2 p-3 ${open.length ? "border-rose-500 ring-1 ring-rose-500" : ""} ${j.voided_at || j.office_cancelled_at ? "opacity-60" : ""}`}>
@@ -440,7 +440,7 @@ export default async function DeliveriesPage({
                               print={j.source === "special" && canPrintSpecial(j, who) ? { printed: j.print_count } : undefined}
                               // A DO delivered by a trailer can still be moved to another trailer or taken back here.
                               officeCancel={canOfficeCancel ? { reason: j.office_cancelled_at ? (j.office_cancel_reason ?? "") : null } : undefined}
-                              handOver={(plannable || (mine && (j.trailer_id || j.outsource_trailer) && !j.voided_at)) && !j.is_oc && j.branch && canPlan(profile.branch, j.branch)
+                              handOver={(plannable || (mine && (j.trailer_id || j.outsource_trailer) && !j.voided_at)) && !j.is_oc && j.branch && !isFranchise(j.branch) && canPlan(profile.branch, j.branch)
                                 ? { branch: j.branch, helper: j.helper_branch, hasDriver: !!j.driver_id, trailer: trailerOf(j), trailers }
                                 : undefined}
                             />
@@ -448,7 +448,7 @@ export default async function DeliveriesPage({
                           <span className="flex items-center gap-2">
                             {j.source === "special" && !j.special_no && canEditSpecial(j, who) && PLANNABLE.includes(j.status) ? (
                               <Link href={`/deliveries/special/${j.id}`} className="font-medium text-brand-700 hover:underline">{T.edit}</Link>
-                            ) : j.source === "special" && (canPrintSpecial(j, who) || profile.role === "admin") ? (
+                            ) : j.source === "special" && (canPrintSpecial(j, who) || (profile.role === "admin" && mine)) ? (
                               <Link href={`/deliveries/special/${j.id}`} className="font-medium text-brand-700 hover:underline">{T.open}</Link>
                             ) : null}
                             <BranchTags job={j} />
@@ -472,7 +472,7 @@ export default async function DeliveriesPage({
                             Special{isSpecialReason(j.special_reason) && <span className="font-medium text-slate-600">· {SPECIAL_REASONS[j.special_reason]}</span>}
                             {j.print_count > 0 && <span>{T.printed}</span>}
                             {/* AutoCount was down: once it has the real DO, link it so syncs update this one. Goods SDOs aren't AutoCount DOs. */}
-                            {!j.voided_at && !isGoodsReason(j.special_reason) && (j.created_by === user.id || profile.role === "admin" || mine) && <LinkSpecialDo doId={j.id} doNo={j.do_no} />}
+                            {!j.voided_at && !isGoodsReason(j.special_reason) && (j.created_by === user.id || mine) && <LinkSpecialDo doId={j.id} doNo={j.do_no} />}
                           </p>
                         )}
                         <p className="text-sm font-medium leading-snug">{j.customer_name}</p>

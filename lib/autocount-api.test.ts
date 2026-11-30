@@ -138,6 +138,8 @@ describe("account books", () => {
       { db: "AED_KHKS", branch: "KSL", icbPrefixes: [] },
       { db: "AED_KHPGR", branch: "PR", icbPrefixes: ["K-PR-"] },
       { db: "AED_KHCG", branch: "CG", icbPrefixes: ["K-CG-"] },
+      { db: "AED_GLGBM", branch: "GLG", icbPrefixes: [] },
+      { db: "AED_WCHM", branch: "WC", icbPrefixes: [] },
     ]);
   });
 

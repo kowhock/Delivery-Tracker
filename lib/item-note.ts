@@ -31,9 +31,9 @@ export const itemNoteLines = (note: string | null | undefined) => (note ?? "").s
 type Who = { role: string; branch: string | null };
 type Job = { do_no: string; status: string; branch: string | null; helper_branch?: string | null; cancelled?: boolean | null };
 
-/** Admins, or staff of the branch delivering it (or helping deliver it); M- DOs only, until delivered. */
+/** Admins (an admin with a branch: that branch only), or staff of the branch delivering it (or helping deliver it); M- DOs only, until delivered. */
 export function canEditItemNote(j: Job, who: Who): boolean {
   if (!isIcbDo(j.do_no) || j.status === "delivered" || j.cancelled) return false;
-  if (who.role === "admin") return true;
-  return who.role === "dispatcher" && canPlan(who.branch, j.branch, j.helper_branch);
+  // Admins without a branch: every DO (canPlan); an admin with a branch: only that branch's, like a dispatcher.
+  return (who.role === "admin" || who.role === "dispatcher") && canPlan(who.branch, j.branch, j.helper_branch);
 }

@@ -51,6 +51,12 @@ export async function getPodPhotoUrls(doId: string): Promise<string[]> {
 export async function getDoHistory(doId: string): Promise<StatusEvent[]> {
   const { supabase, profile } = await requireStaff();
   if (profile.role !== "admin") throw new Error("Only admins can see a DO's history.");
+  // An admin with a branch: only DOs their branches deliver, sold or help deliver (same as the board).
+  const locked = lockedBranches(profile);
+  if (locked) {
+    const { data: d } = await supabase.from("delivery_orders").select("id").eq("id", doId).or(deliveredOrSoldBy(locked)).maybeSingle();
+    if (!d) throw new Error("DO not found.");
+  }
   const { data, error } = await supabase
     .from("status_events")
     .select("id, status, note, created_at, do_id, actor:profiles!status_events_actor_id_fkey(full_name)")

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaff } from "@/lib/auth";
-import { lockedBranches } from "@/lib/branches";
+import { canPlan, lockedBranches } from "@/lib/branches";
 import { fmtDateTime } from "@/lib/format";
 import { updateSpecialDo } from "@/app/actions";
 import { SpecialDoForm } from "@/components/SpecialDoForm";
@@ -79,7 +79,7 @@ export default async function EditSpecialDoPage({ params }: { params: Promise<{ 
         />
       )}
 
-      {!job.voided_at && profile.role === "admin" && <VoidSpecialDo doId={job.id} doNo={job.do_no} />}
+      {!job.voided_at && profile.role === "admin" && canPlan(profile.branch, job.branch) && <VoidSpecialDo doId={job.id} doNo={job.do_no} />}
     </div>
   );
 }

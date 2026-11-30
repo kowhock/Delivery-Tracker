@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { setHelperBranch, setTrailer } from "@/app/actions";
-import { BRANCHES, branchName } from "@/lib/branches";
+import { BRANCHES, branchName, isFranchise } from "@/lib/branches";
 import { useStaffT } from "@/components/StaffLang";
 import { OUTSOURCE_COMPANIES, OUTSOURCE_TRAILER } from "@/lib/trailer";
 
@@ -64,7 +64,7 @@ export function HandOver({ doId, branch, helper, hasDriver, trailer, trailers }:
           <div className="flex flex-wrap items-center gap-2">
             <select value={to} onChange={(e) => setTo(e.target.value)} aria-label={H.aria} className="input w-auto py-1.5">
               <option value="" disabled>{H.choose}</option>
-              {BRANCHES.filter((b) => b.store && b.code !== branch).map((b) => (
+              {BRANCHES.filter((b) => b.store && b.code !== branch && !isFranchise(b.code)).map((b) => (
                 <option key={b.code} value={b.code}>{b.name}</option>
               ))}
               <option value={TRAILER}>{H.trailer}</option>

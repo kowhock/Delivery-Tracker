@@ -26,7 +26,7 @@ export async function requireStaff() {
   return s;
 }
 
-/** Admin-only pages (Sales orders, Import). Dispatchers are sent back to Deliveries. */
+/** Admin-only pages (Sales orders, Admin access). Dispatchers are sent back to Deliveries. An admin with a branch passes, but the page keeps them to it (lockedBranches). */
 export async function requireAdmin() {
   const s = await requireStaff();
   if (s.profile.role !== "admin") redirect("/deliveries");

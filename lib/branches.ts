@@ -12,6 +12,8 @@
  * - store:     the store's address; delivery distance (and driver points) is measured from here
  * - pin:       the store's exact map pin; when set, distance is measured from it instead of the
  *              address (Google can't find many lot / "Batu" addresses)
+ * - franchise: a franchise, not part of the company: its users are kept to their own branch in the
+ *              database too (franchise_branches() in schema.sql must list the same codes).
  */
 export const BRANCHES = [
   {
@@ -76,18 +78,38 @@ export const BRANCHES = [
     store: "110, Jalan Dato Sulaiman, Taman Abad, 80250 Johor Bahru, Johor Darul Ta'zim",
     pin: null,
   },
+  // Franchises, each with its own account book. DO numbers: GLGDO-2611/0001, WCDO2504/0001 (no dash).
+  // Their books' Sales Locations (GLGB, MG) aren't needed: a book's own DOs all belong to its branch.
+  // TODO: store addresses — until set, their distance / points are keyed in by hand (see LORRY_ONLY_BRANCHES).
+  {
+    code: "GLG", name: "GLG", accountBook: "AED_GLGBM", doPrefixes: ["GLGDO"], icbPrefix: null, soPrefix: null, locations: [],
+    store: null, pin: null, franchise: true,
+  },
+  {
+    code: "WC", name: "Wei Chong", accountBook: "AED_WCHM", doPrefixes: ["WCDO"], icbPrefix: null, soPrefix: null, locations: [],
+    store: null, pin: null, franchise: true,
+  },
 ] as const;
+
+/** Franchise branches (see `franchise` above). */
+export const FRANCHISE_BRANCHES: readonly string[] = BRANCHES.filter((b) => "franchise" in b && b.franchise).map((b) => b.code);
+/**
+ * Franchises deliver their own DOs only: they never hand a DO over (to a branch or a trailer) and
+ * are never handed one, and in the database their users see only DOs whose `branch` is theirs.
+ */
+export const isFranchise = (code: string | null | undefined) => !!code && FRANCHISE_BRANCHES.includes(code);
 
 /**
  * Branches that run lorries: every branch with a store, plus any store-less ones listed here (with no
- * store, their delivery distance / points stay keyed in by hand). None at the moment.
+ * store, their delivery distance / points stay keyed in by hand): the franchises, until their addresses are in.
  */
-const LORRY_ONLY_BRANCHES: readonly string[] = [];
+const LORRY_ONLY_BRANCHES: readonly string[] = ["GLG", "WC"];
 export const hasLorries = (code: string | null | undefined) =>
   (BRANCHES as readonly { code: string; store: string | null }[]).some((b) => b.code === code && (!!b.store || LORRY_ONLY_BRANCHES.includes(b.code)));
 export const LORRY_BRANCHES = BRANCHES.filter((b) => hasLorries(b.code));
 
-const prefixOf = (docNo: string) => docNo.trim().toUpperCase().split("-")[0];
+/** The letters a document number starts with: "GPD-00044524" → "GPD", "WCDO2504/0001" → "WCDO", "M-PT-…" → "M". */
+const prefixOf = (docNo: string) => docNo.trim().toUpperCase().match(/^[A-Z]*/)![0];
 
 /**
  * DO prefixes of branches no longer used (NB2's NBD-). The sync doesn't bring them in, and the ones
@@ -123,12 +145,23 @@ export function branchName(code: string | null | undefined): string {
   return BRANCHES.find((b) => b.code === code)?.name ?? code ?? "";
 }
 
+/** profiles.branch value meaning "every branch" — the same as leaving it empty. */
+export const ALL_BRANCHES = "ALL";
+
 /**
  * A user's branches. profiles.branch holds one code ("KS") or several ("KS,MS"),
- * set by an admin on the Users page.
+ * set by an admin in Supabase. Empty or "ALL" = no branch of their own (every branch).
  */
 export function userBranches(branch: string | null | undefined): string[] {
-  return (branch ?? "").split(",").map((b) => b.trim().toUpperCase()).filter(Boolean);
+  return (branch ?? "").split(",").map((b) => b.trim().toUpperCase()).filter((b) => b && b !== ALL_BRANCHES);
+}
+
+/**
+ * A DO whose points are hidden on office pages (Driver status chip and totals; the trip form leaves it
+ * blank): its branch has points off and it earns nothing. Points keyed in above 0 still show.
+ */
+export function hidesPoints(d: { branch: string | null; points: number | null }, pointsOff: ReadonlySet<string>): boolean {
+  return pointsOff.has(d.branch ?? "") && !d.points;
 }
 
 /**
@@ -164,13 +197,14 @@ export function canPlan(userBranch: string | null | undefined, doBranch: string 
 }
 
 /**
- * Dispatchers with branches only ever see those: DOs they deliver, plus DOs
- * their agents sold that another branch delivers. Admins (and staff without
- * a branch) see every branch. Returns the branches they're kept to, or null.
+ * Staff (dispatchers and admins) with branches only ever see those: DOs they deliver, plus DOs
+ * their agents sold that another branch delivers. An admin with a branch (e.g. a franchise's
+ * admin) keeps every admin power, but only for that branch. Staff without a branch, or with
+ * "ALL", see every branch. Returns the branches they're kept to, or null.
  */
 export function lockedBranches(profile: { role: string; branch: string | null }): string[] | null {
   const mine = userBranches(profile.branch);
-  return profile.role === "dispatcher" && mine.length ? mine : null;
+  return (profile.role === "dispatcher" || profile.role === "admin") && mine.length ? mine : null;
 }
 
 /**

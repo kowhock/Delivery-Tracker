@@ -20,9 +20,21 @@ Built with Next.js, Supabase and Tailwind.
 | `/orders/[id]` | admins | SO detail with AutoCount fields, its DOs (one SO can have many), POD photos, timeline |
 | `/driver` | drivers | Phone view: today's jobs, Waze/Maps/Call, start → delivered with photo, or failed with reason, WhatsApp buttons |
 
-Roles: **admin** sees and plans everything. **dispatcher** (office staff) with branches set on their
-profile (`KS` or `KS,MS`) sees only those branches and plans only DOs their branches deliver; without a
-branch they see everything. **driver** only sees their own jobs.
+Roles: **admin** and **dispatcher** (office staff) with branches set on their profile (`KS` or `KS,MS`)
+see only those branches and plan only DOs their branches deliver; with no branch (or `ALL`) they see
+everything. An admin with a branch keeps every admin power (Admin access, void, DO history, points,
+Sales orders) for that branch only — how a franchise's admin is set up. **driver** only sees their own jobs.
+
+Franchises (`franchise: true` in `lib/branches.ts`, and `franchise_branches()` in the database: GLG, Wei
+Chong) are kept apart in the database too: anyone whose branch includes one reads and changes only their
+branches' DOs (only those their branch delivers — franchises never hand over or get handed DOs), SOs, lorries, people, trip forms and points switch, and their admin only edits their own
+branch's users. A franchise admin can't give anyone a branch outside theirs, so new franchise accounts
+get their branch from an HQ admin:
+
+```sql
+update profiles set role = 'admin', branch = 'GLG', full_name = 'GLG admin'
+where id = (select id from auth.users where email = 'glg-admin@company.com');
+```
 
 ## Setup (about 15 minutes)
 
@@ -119,7 +131,7 @@ when the code changes.
 The AutoCount sync (`scripts/autocount-sync.ts`) reads every **account book** on the same API and login:
 the M book (`AUTOCOUNT_DB_NAME`: GP, PD, KS, MS, PT, SL; NB2's NBD- DOs are no longer used — skipped by the sync and hidden on Deliveries, see `RETIRED_DO_PREFIXES`) and the branches with a book of their own
 (`accountBook` in `lib/branches.ts`: Ulu Tiram `AED_KHTIRAM`, Jaya Mas (Taman Timor) `AED_KHNJ`, Kuala Selangor
-`AED_KHKS`, Pengerang `AED_KHPGR`, CG `AED_KHCG`). A new book only needs a line there — no `.env.local` change.
+`AED_KHKS`, Pengerang `AED_KHPGR`, CG `AED_KHCG`; franchises GLG `AED_GLGBM`, Wei Chong `AED_WCHM`). A new book only needs a line there — no `.env.local` change.
 From each book it reads two kinds of documents and saves both as DOs through `importAcDeliveryOrders()` in `lib/autocount.ts`:
 - **Delivery orders** (`deliveryorder/select`): in the M book GPD-, PDD-, KSD-… — the prefix is the delivering branch.
   In a branch's own book every DO is that branch's (delivering and selling), whatever its number (UTDO-/DOKKC-, NJDO-/TTDO-…).

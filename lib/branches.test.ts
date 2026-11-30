@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { branchFromDoNo, branchFromLocation, branchName, branchToSave, canPlan, deliveredOrSoldBy, driverSeesPoints, driversForBranch, lockedBranches, pageBranch, pickBranch, userBranches } from "./branches";
+import { FRANCHISE_BRANCHES, isFranchise, branchFromDoNo, branchFromLocation, branchName, storeAddress, branchToSave, canPlan, deliveredOrSoldBy, driverSeesPoints, driversForBranch, hidesPoints, lockedBranches, pageBranch, pickBranch, userBranches } from "./branches";
 import { splitDocNos } from "./autocount-rows";
 
 describe("branchFromDoNo", () => {
@@ -74,11 +74,29 @@ describe("who sees and plans what", () => {
     expect(userBranches(null)).toEqual([]);
   });
 
-  it("lockedBranches: only dispatchers with branches are kept to them", () => {
+  it("lockedBranches: staff with branches are kept to them, admins too", () => {
     expect(lockedBranches({ role: "dispatcher", branch: "GP" })).toEqual(["GP"]);
     expect(lockedBranches({ role: "dispatcher", branch: "KS,MS" })).toEqual(["KS", "MS"]);
     expect(lockedBranches({ role: "dispatcher", branch: null })).toBeNull();
-    expect(lockedBranches({ role: "admin", branch: "GP" })).toBeNull();
+    expect(lockedBranches({ role: "admin", branch: "GLG" })).toEqual(["GLG"]);
+    expect(lockedBranches({ role: "driver", branch: "GP" })).toBeNull();
+  });
+
+  it("no branch or ALL = every branch", () => {
+    expect(lockedBranches({ role: "admin", branch: null })).toBeNull();
+    expect(lockedBranches({ role: "admin", branch: "" })).toBeNull();
+    expect(lockedBranches({ role: "admin", branch: "ALL" })).toBeNull();
+    expect(lockedBranches({ role: "admin", branch: " all " })).toBeNull();
+    expect(lockedBranches({ role: "dispatcher", branch: "ALL" })).toBeNull();
+    expect(userBranches("ALL,GP")).toEqual(["GP"]);
+    expect(canPlan("ALL", "GP")).toBe(true);
+    expect(pickBranch(undefined, "ALL")).toBe("");
+  });
+
+  it("an admin with a branch only plans that branch's DOs", () => {
+    expect(canPlan("WC", "GP")).toBe(false);
+    expect(canPlan("WC", "WC")).toBe(true);
+    expect(canPlan(null, "GP")).toBe(true);
   });
 
   it("pickBranch: own branch by default, '' for all", () => {
@@ -96,13 +114,15 @@ describe("who sees and plans what", () => {
     expect(pageBranch(undefined, two)).toBe("");
     expect(pageBranch("MS", two)).toBe("MS");
     expect(pageBranch("GP", two)).toBe("");
-    expect(pageBranch("PD", { role: "admin", branch: "GP" })).toBe("PD");
+    expect(pageBranch("PD", { role: "admin", branch: "GP" })).toBe("GP");
+    expect(pageBranch("PD", { role: "admin", branch: null })).toBe("PD");
   });
 
   it("branchToSave: dispatchers only save under one of their branches", () => {
     expect(branchToSave({ role: "dispatcher", branch: "KS,MS" }, "MS")).toBe("MS");
     expect(branchToSave({ role: "dispatcher", branch: "KS,MS" }, "GP")).toBe("KS");
-    expect(branchToSave({ role: "admin", branch: "KS" }, "GP")).toBe("GP");
+    expect(branchToSave({ role: "admin", branch: "KS" }, "GP")).toBe("KS");
+    expect(branchToSave({ role: "admin", branch: "ALL" }, "GP")).toBe("GP");
   });
 
   it("deliveredOrSoldBy builds the PostgREST filter", () => {
@@ -114,6 +134,29 @@ describe("who sees and plans what", () => {
     expect(branchName("KS")).toBe("Kempas");
     expect(branchName("ZZ")).toBe("ZZ");
     expect(branchName(null)).toBe("");
+  });
+});
+
+describe("franchise branches", () => {
+  it("finds the branch of their DO numbers, with or without a dash", () => {
+    expect(branchFromDoNo("GLGDO-2611/0001")).toBe("GLG");
+    expect(branchFromDoNo("WCDO2504/0001")).toBe("WC");
+    expect(branchFromDoNo("wcdo2504/0002")).toBe("WC");
+  });
+  it("leaves the other DO numbers as they were", () => {
+    expect(branchFromDoNo("GPD-00044524")).toBe("GP");
+    expect(branchFromDoNo("M-PT-00000483")).toBe("PT");
+    expect(branchFromDoNo("K-UT-00000663")).toBe("UT");
+    expect(branchFromDoNo("UTDO-1")).toBe("UT");
+    expect(branchFromDoNo("SDO-000123")).toBeNull();
+    expect(branchFromDoNo("WC")).toBeNull();
+  });
+  it("are listed as franchises and run lorries (points by hand until a store is set)", () => {
+    expect(FRANCHISE_BRANCHES).toEqual(["GLG", "WC"]);
+    expect(hasLorries("GLG")).toBe(true);
+    expect(hasLorries("WC")).toBe(true);
+    expect(storeAddress("WC")).toBeNull();
+    expect(branchName("WC")).toBe("Wei Chong");
   });
 });
 
@@ -181,5 +224,27 @@ describe("driverSeesPoints", () => {
     expect(driverSeesPoints("MS", off)).toBe(true);
     expect(driverSeesPoints(null, off)).toBe(true);
     expect(driverSeesPoints("PR", new Set())).toBe(true);
+  });
+});
+
+describe("hidesPoints", () => {
+  const off = new Set(["PR"]);
+  it("hides a points-off branch's DO that earns nothing", () => {
+    expect(hidesPoints({ branch: "PR", points: 0 }, off)).toBe(true);
+    expect(hidesPoints({ branch: "PR", points: null }, off)).toBe(true);
+  });
+  it("shows keyed-in points, and every other branch", () => {
+    expect(hidesPoints({ branch: "PR", points: 3 }, off)).toBe(false);
+    expect(hidesPoints({ branch: "MS", points: 0 }, off)).toBe(false);
+    expect(hidesPoints({ branch: null, points: null }, off)).toBe(false);
+  });
+});
+
+describe("isFranchise", () => {
+  it("is true only for the franchise branches", () => {
+    expect(isFranchise("GLG")).toBe(true);
+    expect(isFranchise("WC")).toBe(true);
+    expect(isFranchise("GP")).toBe(false);
+    expect(isFranchise(null)).toBe(false);
   });
 });
