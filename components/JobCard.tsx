@@ -79,12 +79,12 @@ export function JobCard({ job, driverName, lang = "en", locked = false, showPoin
           </div>
         )}
 
-        {/* M- DOs: items the office typed, one per line (AutoCount sends none for invoices). */}
-        {!job.do_items?.length && noteLines.length > 0 && (
-          <div className="rounded-xl bg-slate-50 px-3 py-2 text-sm">
-            <p className="font-medium text-slate-700">{t.items(noteLines.length)}</p>
-            <ul className="mt-2 space-y-1 text-slate-600">
-              {noteLines.map((l, i) => <li key={i}>📦 {l}</li>)}
+        {/* The office's remarks on this DO ("+ Add remarks" on the Deliveries board), on any DO. */}
+        {noteLines.length > 0 && (
+          <div className="rounded-xl bg-amber-50 px-3 py-2 text-sm">
+            <p className="font-medium text-amber-900">{t.officeRemarks}</p>
+            <ul className="mt-1 space-y-1 text-amber-900">
+              {noteLines.map((l, i) => <li key={i}>📝 {l}</li>)}
             </ul>
           </div>
         )}
