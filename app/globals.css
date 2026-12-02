@@ -89,7 +89,10 @@ select:not([multiple]):not([size]):not(.appearance-none):disabled { opacity: 0.6
   body { background: white; -webkit-print-color-adjust: exact; print-color-adjust: exact }
   .trip-page { break-after: page }
   .trip-page:last-child { break-after: auto }
+  /* Pengerang's daily trip form is landscape, like its paper form (dailytripform02). */
+  .pr-trip-page { page: pr-trip }
 }
+@page pr-trip { size: A4 landscape; margin: 8mm }
 
 /* ---------- Login PIN: shake on a wrong PIN ---------- */
 @keyframes pin-shake { 0%, 100% { transform: translateX(0) } 20%, 60% { transform: translateX(-8px) } 40%, 80% { transform: translateX(8px) } }

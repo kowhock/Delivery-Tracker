@@ -67,6 +67,7 @@ export type DeliveryOrder = {
   so_id: string | null; // first linked SO; all of them are in `links`
   so_no: string; // "GPS-00030782, GPS-00030788"
   customer_name: string;
+  debtor_code?: string | null; // AutoCount Debtor Code ("P01"); null on special DOs
   contact_phone: string | null;
   address: string | null;
   map_address: string | null; // typed by the office when Google can't find `address`

@@ -144,6 +144,7 @@ create table public.delivery_orders (
   so_id          uuid references public.sales_orders on delete set null, -- first linked SO (for links); all links in do_sales_orders
   so_no          text not null default '',     -- AutoCount Transfer From: the SO number(s), as exported
   customer_name  text not null,
+  debtor_code    text,                         -- AutoCount Debtor Code ("P01"), printed on the Pengerang trip form
   contact_phone  text,
   address        text,                         -- AutoCount Delivery Address 1
   map_address    text,                         -- typed by the office when Google can't find `address`; null = use address
@@ -300,6 +301,19 @@ create table public.trip_form_notes (
   updated_by uuid default auth.uid() references public.profiles on delete set null,
   updated_at timestamptz not null default now(),
   primary key (driver_id, date, field)
+);
+
+-- Pengerang trips (lib/pengerang-trip.ts): OUT when the lorry leaves the branch, BACK when it arrives back,
+-- and the lorry's mileage (KM) the driver keys in before BACK. Shared by every DO of the trip.
+create table public.trip_runs (
+  driver_id  uuid not null references public.profiles on delete cascade,
+  date       date not null,                  -- the DOs' delivery_date
+  trip_no    int not null check (trip_no > 0),
+  out_at     timestamptz,
+  back_at    timestamptz,
+  km         int check (km between 0 and 99999999),
+  updated_at timestamptz not null default now(),
+  primary key (driver_id, date, trip_no)
 );
 
 -- ---------- Points on/off per branch -----------------------------------
@@ -601,6 +615,7 @@ alter table public.lorry_events    enable row level security;
 alter table public.delivery_attempts enable row level security;
 alter table public.sync_status     enable row level security;
 alter table public.trip_form_notes   enable row level security;
+alter table public.trip_runs         enable row level security;
 alter table public.branch_settings   enable row level security;
 
 -- Profiles: see yourself; staff see everyone; admins edit roles.
@@ -621,6 +636,7 @@ create policy "staff all" on public.lorry_events    for all using ((select publi
 create policy "staff all" on public.delivery_attempts for all using ((select public.is_staff())) with check ((select public.is_staff()));
 create policy "staff all" on public.sync_status     for all using ((select public.is_staff())) with check ((select public.is_staff()));
 create policy "staff all" on public.trip_form_notes   for all using ((select public.is_staff())) with check ((select public.is_staff()));
+create policy "staff all" on public.trip_runs         for all using ((select public.is_staff())) with check ((select public.is_staff()));
 -- Points per branch: every staff member reads it (the sync and the trip form need it), only admins change it.
 create policy "staff read"  on public.branch_settings for select using ((select public.is_staff()));
 create policy "admin write" on public.branch_settings for all
@@ -639,6 +655,10 @@ create policy "driver logs own events" on public.status_events
     select 1 from public.delivery_orders d where d.id = do_id and d.driver_id = (select auth.uid())));
 create policy "driver reads own events" on public.status_events
   for select using (actor_id = (select auth.uid()));
+
+-- Pengerang: a driver records OUT / BACK / KM of their own trips.
+create policy "driver own trips" on public.trip_runs
+  for all using (driver_id = (select auth.uid())) with check (driver_id = (select auth.uid()));
 
 create policy "driver reads own attempts" on public.delivery_attempts
   for select using (driver_id = (select auth.uid()));

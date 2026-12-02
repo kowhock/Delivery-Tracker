@@ -1,5 +1,5 @@
 import { getSession } from "@/lib/auth";
-import { fmtDate, todayMY } from "@/lib/format";
+import { fmtDate, fmtTime, todayMY } from "@/lib/format";
 import type { DeliveryOrder } from "@/lib/types";
 import { JobCard } from "@/components/JobCard";
 import { CommissionBar } from "@/components/CommissionBar";
@@ -15,6 +15,8 @@ import { DoBadge } from "@/components/StatusBadge";
 import { mapAddress } from "@/lib/format";
 import { LangToggle } from "@/components/LangToggle";
 import { RealtimeRefresh } from "@/components/RealtimeRefresh";
+import { TripClock } from "@/components/TripClock";
+import { isPengerang, type TripRun } from "@/lib/pengerang-trip";
 
 /** YYYY-MM-DD moved by `days`. */
 function shiftDate(d: string, days: number): string {
@@ -108,6 +110,14 @@ export default async function DriverPage({ searchParams }: { searchParams: Promi
   }
   trips.sort((a, b) => a.no - b.no);
 
+  // Pengerang times whole trips: OUT / BACK / KM per trip (lib/pengerang-trip.ts), not Start per DO.
+  const pengerang = isPengerang(profile.branch);
+  const runs = new Map<number, TripRun>();
+  if (pengerang) {
+    const { data: runRows } = await supabase.from("trip_runs").select("trip_no, out_at, back_at, km").eq("driver_id", user.id).eq("date", date);
+    for (const r of (runRows ?? []) as TripRun[]) runs.set(r.trip_no, r);
+  }
+
   return (
     <div className="mx-auto min-h-dvh max-w-lg bg-white pb-10">
       {/* The office may add, move or re-order this driver's DOs at any time. */}
@@ -174,8 +184,20 @@ export default async function DriverPage({ searchParams }: { searchParams: Promi
                 {waiting && <span className="font-normal text-slate-400 group-open:hidden">{t.tripLater(waitingOn + 1)}</span>}
               </summary>
               {trip.map((j) => (
-                <JobCard key={j.id} job={j} driverName={profile.full_name} lang={lang} locked={date < today} showPoints={showPoints} />
+                <JobCard key={j.id} job={j} driverName={profile.full_name} lang={lang} locked={date < today} showPoints={showPoints} tripStart={pengerang} />
               ))}
+              {/* Pengerang: once the trip started, KM + Time back to branch for the whole trip. */}
+              {pengerang && runs.get(no)?.out_at && (
+                <TripClock
+                  date={date}
+                  tripNo={no}
+                  out={fmtTime(runs.get(no)?.out_at)}
+                  back={fmtTime(runs.get(no)?.back_at)}
+                  km={runs.get(no)?.km ?? null}
+                  allFinished={trip.every((x) => x.status === "delivered" || x.status === "failed")}
+                  lang={lang}
+                />
+              )}
               {/* Failed here and since sent out again: read-only, so the driver still sees it and its points. */}
               {tripFailed.map((f) => (
                 <article key={f.id} className="card space-y-2 border-rose-200 bg-rose-50/40 p-4">

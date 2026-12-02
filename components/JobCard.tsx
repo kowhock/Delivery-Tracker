@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { markDelivered, markFailed, startDelivery } from "@/app/actions";
+import { markDelivered, markFailed, startDelivery, tripOut } from "@/app/actions";
 import { DoBadge } from "./StatusBadge";
 import { fmtQty, mapAddress, mapsLinks } from "@/lib/format";
 import { MESSAGES, whatsappLink } from "@/lib/whatsapp";
@@ -19,8 +19,10 @@ const FAIL_REASONS = ["Customer not available", "Shop closed", "Wrong / unclear 
 /**
  * `locked`: the DO's day has passed, so the driver can't Start, Deliver or Fail it (the office completes it on the trip form).
  * `showPoints`: false for drivers of a branch with points off — no ⭐ points on the card.
+ * `tripStart`: Pengerang — Start delivery on this DO starts every DO of its trip together (tripOut),
+ * and records when the lorry left the branch. Delivered stays per DO.
  */
-export function JobCard({ job, driverName, lang = "en", locked = false, showPoints = true }: { job: DeliveryOrder; driverName: string; lang?: Lang; locked?: boolean; showPoints?: boolean }) {
+export function JobCard({ job, driverName, lang = "en", locked = false, showPoints = true, tripStart = false }: { job: DeliveryOrder; driverName: string; lang?: Lang; locked?: boolean; showPoints?: boolean; tripStart?: boolean }) {
   const t = DICT[lang];
   const [mode, setMode] = useState<"idle" | "deliver" | "fail">("idle");
   const [pending, start] = useTransition();
@@ -113,7 +115,7 @@ export function JobCard({ job, driverName, lang = "en", locked = false, showPoin
         )}
 
         {!locked && job.status === "assigned" && (
-          <button disabled={pending} onClick={() => run(() => startDelivery(job.id))} className="btn-kh w-full py-3.5 text-base">
+          <button disabled={pending} onClick={() => run(() => (tripStart ? tripOut(job.delivery_date, job.trip_no) : startDelivery(job.id)))} className="btn-kh w-full py-3.5 text-base">
             {pending ? "…" : t.startDelivery}
           </button>
         )}

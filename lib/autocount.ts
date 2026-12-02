@@ -132,6 +132,7 @@ export async function importAcDeliveryOrders(supabase: SupabaseClient, input: Ac
     do_no: r.doc_no,
     so_no: splitDocNos(r.transfer_from).join(", "),
     customer_name: r.debtor_name!,
+    debtor_code: r.debtor_code,
     address: r.delivery_address,
     branch: r.book_branch ?? branchFromDoNo(r.doc_no),
     // A branch's own book uses its own Sales Locations ("KS" there is Kuala Selangor, not Kempas).

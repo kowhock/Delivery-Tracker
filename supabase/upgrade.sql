@@ -147,3 +147,32 @@ create policy "admin write" on public.branch_settings for all
 
 -- Both franchises start with points off (switch on in Admin access → Points per branch). Existing rows are left alone.
 insert into public.branch_settings (branch, points_off) values ('GLG', true), ('WC', true) on conflict (branch) do nothing;
+
+-- 2026-12-02: Pengerang daily trip form (lib/pengerang-trip.ts).
+-- 1) The AutoCount Debtor Code on each DO ("P01"), printed in the form's DEBTOR column. The sync fills it in;
+--    DOs already saved get it on their next sync (backfill: npm run autocount:sync -- --days 30 --book PR).
+alter table public.delivery_orders add column if not exists debtor_code text;
+
+-- 2) Pengerang times each trip, not each DO: OUT when the lorry leaves the branch, BACK when it arrives back,
+--    with the lorry's mileage (KM) keyed in by the driver before BACK. All DOs of the trip share them.
+--    One row per driver, day (the DOs' delivery_date) and trip_no. No business data is changed. Safe to run twice.
+create table if not exists public.trip_runs (
+  driver_id  uuid not null references public.profiles on delete cascade,
+  date       date not null,
+  trip_no    int not null check (trip_no > 0),
+  out_at     timestamptz,
+  back_at    timestamptz,
+  km         int check (km between 0 and 99999999),
+  updated_at timestamptz not null default now(),
+  primary key (driver_id, date, trip_no)
+);
+alter table public.trip_runs enable row level security;
+grant select, insert, update, delete on public.trip_runs to authenticated;
+-- Office: like trip_form_notes (franchise staff only their own drivers). Drivers: only their own trips.
+drop policy if exists "staff all" on public.trip_runs;
+create policy "staff all" on public.trip_runs for all
+  using ((select public.is_staff()) and ((select public.my_locked_branches()) is null or public.can_see_profile(driver_id)))
+  with check ((select public.is_staff()) and ((select public.my_locked_branches()) is null or public.can_see_profile(driver_id)));
+drop policy if exists "driver own trips" on public.trip_runs;
+create policy "driver own trips" on public.trip_runs for all
+  using (driver_id = (select auth.uid())) with check (driver_id = (select auth.uid()));

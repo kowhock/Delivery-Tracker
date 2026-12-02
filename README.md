@@ -15,10 +15,12 @@ Built with Next.js, Supabase and Tailwind.
 | `/drivers` | office | Driver status: each driver's orders from date to date, split into trips; drag orders to plan trips. Opens on your own branch's drivers; switch branch with the dropdown |
 | `/lorries` | office | Each lorry's driver and what it's doing today; change driver (asks first if the lorry or driver is taken), book maintenance, history |
 | `/trip-form` | office | A driver's daily (one day) or monthly (date range) trip form with points and commission; PDF via print, or Excel. A DO the driver didn't mark in the app can be typed into an empty box and saved to that day. What the office types (monthly Remarks such as OFF / MC, daily Lorry checking and Trip) saves as you leave each box (`trip_form_notes`), so it's kept day by day until month end |
+| `/trip-form` (Pengerang) | office | A Pengerang driver's **daily** form is Pengerang's own paper form (landscape, `components/PengerangTripForm.tsx`): one row per trip with its DOs stacked (Debtor code, DO no., location, cement bags from the DO's `CEMENT (50KG/BAG)` lines), and the trip's OUT / BACK / KM from the driver app. Time in, cash, cement stock and lorry checks are left to fill in by hand. Rules: `lib/pengerang-trip.ts` |
 | `/outstanding` | office | Notes on DOs that still need something done (CN, edit DO, …), until cleared |
 | `/orders` | admins | SO list with search, status and date filters (SOs aren't synced from the API yet — see below) |
 | `/orders/[id]` | admins | SO detail with AutoCount fields, its DOs (one SO can have many), POD photos, timeline |
 | `/driver` | drivers | Phone view: today's jobs, Waze/Maps/Call, start → delivered with photo, or failed with reason, WhatsApp buttons |
+| `/driver` (Pengerang) | drivers | Timed per trip: **Start delivery** on any DO starts every DO of its trip (time out from branch), **Delivered** per DO as usual (own time, photo, WhatsApp), then key in the lorry's KM and tap **Time back to branch** once for the trip (`trip_runs`) |
 
 Roles: **admin** and **dispatcher** (office staff) with branches set on their profile (`KS` or `KS,MS`)
 see only those branches and plan only DOs their branches deliver; with no branch (or `ALL`) they see

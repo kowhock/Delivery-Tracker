@@ -7,3 +7,4 @@ export * from "./deliveries";
 export * from "./trips";
 export * from "./status";
 export * from "./lorries";
+export * from "./trip-runs";

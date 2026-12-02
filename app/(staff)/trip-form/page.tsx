@@ -12,6 +12,9 @@ import { BranchDriverPicker } from "@/components/BranchDriverPicker";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { fromTripForm } from "@/app/actions";
 import { pointsOffBranches } from "@/lib/geo";
+import { PengerangTripForm } from "@/components/PengerangTripForm";
+import { cementBags, isPengerang, tripRows, type PrTripLine, type PrTripRow, type TripRun } from "@/lib/pengerang-trip";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 const MAX_DAYS = 31; // the monthly form has 31 rows
 
@@ -38,7 +41,9 @@ export default async function TripFormPage({
   let days: TripDay[] = [];
   let lorry = "";
   const savedNotes: Record<string, Record<string, string>> = {};
-  if (driver) {
+  // Pengerang drivers' daily form is their own paper form (dailytripform02), timed per trip.
+  const pengerang = !!driver && from === to && isPengerang(driver.branch) ? await pengerangDay(supabase, driver.id, from) : null;
+  if (driver && !pengerang) {
     // What the office typed on the form and saved (saveTripNote): Remarks, lorry checks, trips.
     const { data: noteRows } = await supabase
       .from("trip_form_notes")
@@ -161,6 +166,8 @@ export default async function TripFormPage({
 
       {!driver ? (
         <div className="card p-10 text-center text-slate-500">No drivers yet.</div>
+      ) : pengerang ? (
+        <PengerangTripForm key={`${driver.id}|${from}`} date={from} driver={driver.full_name} lorry={pengerang.lorry} rows={pengerang.rows} />
       ) : (
         <TripForm
           key={`${driver.id}|${from}|${to}`}
@@ -177,4 +184,65 @@ export default async function TripFormPage({
       )}
     </div>
   );
+}
+
+/**
+ * One Pengerang driver's day: every DO given to them that day (not cancelled) by trip, stop by stop,
+ * plus failed attempts of DOs since sent out again, each trip with its OUT / BACK / KM (trip_runs).
+ */
+async function pengerangDay(supabase: SupabaseClient, driverId: string, date: string): Promise<{ rows: PrTripRow[]; lorry: string }> {
+  type Row = { id: string; do_no: string; debtor_code: string | null; customer_name: string; address: string | null; map_address: string | null; trip_no: number; status: string; failed_reason: string | null; lorry_id: string | null; do_items: { description: string | null; uom: string | null; qty: number }[] };
+  const { data } = await supabase
+    .from("delivery_orders")
+    .select("id, do_no, debtor_code, customer_name, address, map_address, trip_no, status, failed_reason, lorry_id, do_items(description, uom, qty)")
+    .eq("driver_id", driverId)
+    .eq("delivery_date", date)
+    .eq("cancelled", false)
+    .in("status", ["assigned", "out_for_delivery", "delivered", "failed"])
+    .order("trip_no")
+    .order("trip_seq")
+    .order("created_at");
+  const dos = (data ?? []) as Row[];
+  // Failed here, then given out again (another trip, day or driver): still a stop of the trip it failed in.
+  const moved = (await failedAttempts(supabase, [driverId], date, date)).filter((a) => !dos.some((d) => d.id === a.do_id));
+  const { data: movedDos } = moved.length
+    ? await supabase.from("delivery_orders").select("id, debtor_code").in("id", [...new Set(moved.map((a) => a.do_id))])
+    : { data: [] };
+  const debtorOf = new Map((movedDos ?? []).map((d) => [d.id, d.debtor_code as string | null]));
+
+  // Failed DOs brought the cement back: no CEMENT OUT for them.
+  const lines: (PrTripLine & { tripNo: number })[] = [
+    ...dos.map((d) => ({
+      tripNo: d.trip_no,
+      id: d.id,
+      debtor: d.debtor_code || d.customer_name,
+      doNo: d.do_no,
+      location: mapAddress(d) || d.customer_name,
+      cement: d.status === "failed" ? null : cementBags(d.do_items) || null,
+      failed: d.status === "failed" ? d.failed_reason || "Failed" : undefined,
+    })),
+    ...moved.map((a) => ({
+      tripNo: a.trip_no,
+      id: a.id,
+      debtor: debtorOf.get(a.do_id) || a.customer_name,
+      doNo: a.do_no,
+      location: mapAddress(a) || a.customer_name,
+      cement: null,
+      failed: a.failed_reason || "Failed",
+    })),
+  ];
+
+  const { data: runRows } = await supabase.from("trip_runs").select("trip_no, out_at, back_at, km").eq("driver_id", driverId).eq("date", date);
+  const rows = tripRows(lines, (runRows ?? []) as TripRun[], fmtTime);
+
+  // Lorry: the one(s) the DOs were delivered with, else the driver's lorry now.
+  const lorryIds = [...new Set([...dos.map((d) => d.lorry_id), ...moved.map((a) => a.lorry_id)].filter((x): x is string => !!x))];
+  const { data: lorryRows } = await supabase
+    .from("lorries")
+    .select("id, lorry_no, plate_no, driver_id")
+    .or(`driver_id.eq.${driverId}${lorryIds.length ? `,id.in.(${lorryIds.join(",")})` : ""}`);
+  const lorries = (lorryRows ?? []) as Pick<Lorry, "id" | "lorry_no" | "plate_no" | "driver_id">[];
+  const used = lorries.filter((l) => lorryIds.includes(l.id));
+  const lorry = (used.length ? used : lorries.filter((l) => l.driver_id === driverId)).map(lorryLabel).join(", ");
+  return { rows, lorry };
 }
