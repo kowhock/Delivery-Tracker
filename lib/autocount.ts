@@ -140,6 +140,8 @@ export async function importAcDeliveryOrders(supabase: SupabaseClient, input: Ac
     doc_date: r.date,
     ref: r.ref,
     total: r.total,
+    // Only when AutoCount sent it (the Excel import doesn't), so a saved one isn't wiped.
+    ...(r.subtotal !== undefined ? { subtotal: r.subtotal } : {}),
     invoice_no: r.transfer_to,
     created_user: r.created_user,
     cancelled: r.cancelled,

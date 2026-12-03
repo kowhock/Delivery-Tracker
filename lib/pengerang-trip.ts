@@ -52,6 +52,21 @@ export function parseKm(raw: string): number {
   return Number(s);
 }
 
+/** More than this between two readings of one lorry is surely a typing mistake (Pengerang trips are short). */
+export const MAX_TRIP_KM = 1000;
+
+/**
+ * Why a KM reading looks wrong next to the lorry's last one (`last`), or null when it looks fine:
+ * lower than last time, or more than MAX_TRIP_KM higher. In English and Malay, for the driver to check.
+ */
+export function kmWarning(km: number, last: number | null): string | null {
+  if (last == null) return null;
+  const f = (n: number) => n.toLocaleString("en-MY");
+  if (km < last) return `KM ${f(km)} is lower than this lorry's last reading (${f(last)}). Is it correct?\nKM ${f(km)} lebih rendah daripada bacaan lori yang lepas (${f(last)}). Betul?`;
+  if (km - last > MAX_TRIP_KM) return `KM ${f(km)} is ${f(km - last)} km more than this lorry's last reading (${f(last)}). Is it correct?\nKM ${f(km)} lebih ${f(km - last)} km daripada bacaan lori yang lepas (${f(last)}). Betul?`;
+  return null;
+}
+
 export type TripRun = { trip_no: number; out_at: string | null; back_at: string | null; km: number | null };
 
 /** One DO line inside a trip row of the form. */

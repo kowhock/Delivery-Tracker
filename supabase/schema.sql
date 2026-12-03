@@ -157,6 +157,8 @@ create table public.delivery_orders (
   helper_branch  text,                         -- another branch helping to deliver it: sees it, picks its driver
   ref            text,                         -- AutoCount Ref. (customer PO etc.)
   total          numeric(14, 2),
+  subtotal       numeric(14, 2),               -- AutoCount SubTotal (before tax)
+  cost           numeric(14, 2) check (cost >= 0), -- Pengerang summary form: keyed in by the office (syncs never touch it)
   invoice_no     text,                         -- AutoCount Transfer To (invoice)
   special_no     text,                         -- the SDO-… number it had before it was linked to its AutoCount DO
   created_user   text,                         -- AutoCount Created User
@@ -233,7 +235,8 @@ create table public.do_items (
   item_code   text not null,
   description text,
   uom         text,
-  qty         numeric(12, 2) not null check (qty > 0)
+  qty         numeric(12, 2) not null check (qty > 0),
+  amount      numeric(14, 2)                -- AutoCount line SubTotal (before tax)
 );
 create index on public.do_items (do_id);
 create index on public.do_items (so_item_id);
@@ -312,9 +315,20 @@ create table public.trip_runs (
   out_at     timestamptz,
   back_at    timestamptz,
   km         int check (km between 0 and 99999999),
+  lorry_id   uuid references public.lorries on delete set null, -- the driver's lorry when the trip started (stamp_trip_lorry)
   updated_at timestamptz not null default now(),
   primary key (driver_id, date, trip_no)
 );
+create index trip_runs_lorry_idx on public.trip_runs (lorry_id, back_at);
+create or replace function public.stamp_trip_lorry() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.lorry_id is null then
+    new.lorry_id := (select l.id from public.lorries l where l.driver_id = new.driver_id);
+  end if;
+  return new;
+end $$;
+create trigger stamp_trip_lorry before insert on public.trip_runs for each row execute function public.stamp_trip_lorry();
 
 -- ---------- Points on/off per branch -----------------------------------
 -- Admin access → Points per branch. A branch with points_off earns 0 points on its DOs (lib/geo.ts),

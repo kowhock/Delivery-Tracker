@@ -138,12 +138,14 @@ const toDo = (r: ApiDoc): AcDeliveryOrder => ({
   phone: str(r.DeliverPhone1) ?? str(r.DeliverContact) ?? str(r.Phone1),
   created_user: null,
   total: typeof r.FinalTotal === "number" ? r.FinalTotal : null,
+  subtotal: typeof r.SubTotal === "number" ? r.SubTotal : null,
   cancelled: str(r.Cancelled) === "T",
   items: ((r.Details ?? []) as Record<string, unknown>[]).map((i) => ({
     item_code: str(i.ItemCode) ?? "",
     description: str(i.Description),
     uom: str(i.UOM),
     qty: typeof i.Qty === "number" ? i.Qty : 0,
+    amount: typeof i.SubTotal === "number" ? i.SubTotal : null,
   })),
 });
 

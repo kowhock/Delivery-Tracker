@@ -34,13 +34,14 @@ export type AcDeliveryOrder = {
   phone: string | null;
   created_user: string | null;
   total: number | null;
+  subtotal?: number | null; // before tax
   cancelled: boolean;
   items?: AcItem[];
   /** Read from a branch's own account book: that branch delivers and sold it. Unset = work it out from the DO number. */
   book_branch?: string;
 };
 
-export type AcItem = { item_code: string; description: string | null; uom: string | null; qty: number };
+export type AcItem = { item_code: string; description: string | null; uom: string | null; qty: number; amount?: number | null /* line SubTotal, before tax */ };
 
 export type AcImportResult = {
   created: string[];

@@ -187,7 +187,7 @@ export default async function DriverPage({ searchParams }: { searchParams: Promi
                 <JobCard key={j.id} job={j} driverName={profile.full_name} lang={lang} locked={date < today} showPoints={showPoints} tripStart={pengerang} />
               ))}
               {/* Pengerang: once the trip started, KM + Time back to branch for the whole trip. */}
-              {pengerang && runs.get(no)?.out_at && (
+              {pengerang && (runs.get(no)?.out_at || (isToday && trip.some((x) => x.status !== "assigned"))) && (
                 <TripClock
                   date={date}
                   tripNo={no}

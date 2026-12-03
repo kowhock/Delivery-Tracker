@@ -115,7 +115,7 @@ export function JobCard({ job, driverName, lang = "en", locked = false, showPoin
         )}
 
         {!locked && job.status === "assigned" && (
-          <button disabled={pending} onClick={() => run(() => (tripStart ? tripOut(job.delivery_date, job.trip_no) : startDelivery(job.id)))} className="btn-kh w-full py-3.5 text-base">
+          <button disabled={pending} onClick={() => run(() => (tripStart ? tripOut(job.id) : startDelivery(job.id)))} className="btn-kh w-full py-3.5 text-base">
             {pending ? "…" : t.startDelivery}
           </button>
         )}

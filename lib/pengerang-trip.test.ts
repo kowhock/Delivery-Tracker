@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cementBags, isPengerang, parseKm, tripRows } from "./pengerang-trip";
+import { cementBags, isPengerang, kmWarning, parseKm, tripRows } from "./pengerang-trip";
 
 describe("isPengerang", () => {
   it("is true when the branch list includes PR", () => {
@@ -65,5 +65,17 @@ describe("tripRows", () => {
   it("keeps a timed trip whose DOs were all moved away", () => {
     const rows = tripRows([], [{ trip_no: 3, out_at: "2026-12-02T09:00:00Z", back_at: null, km: null }], t);
     expect(rows).toEqual([{ tripNo: 3, lines: [], out: "09:00", back: "", km: "" }]);
+  });
+});
+
+describe("kmWarning", () => {
+  it("is fine without an earlier reading, or a normal trip", () => {
+    expect(kmWarning(634582, null)).toBeNull();
+    expect(kmWarning(634610, 634582)).toBeNull();
+    expect(kmWarning(634582, 634582)).toBeNull();
+  });
+  it("asks to check a reading lower than last time, or far too high", () => {
+    expect(kmWarning(634500, 634582)).toMatch(/lower than this lorry's last reading \(634,582\)/);
+    expect(kmWarning(6234848, 634582)).toMatch(/5,600,266 km more/);
   });
 });

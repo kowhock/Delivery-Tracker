@@ -176,3 +176,26 @@ create policy "staff all" on public.trip_runs for all
 drop policy if exists "driver own trips" on public.trip_runs;
 create policy "driver own trips" on public.trip_runs for all
   using (driver_id = (select auth.uid())) with check (driver_id = (select auth.uid()));
+
+-- 2026-12-02 (2): Pengerang summary trip form (lib/pengerang-summary.ts). Safe to run twice.
+-- Money from AutoCount, before tax: the DO's SubTotal and each line's SubTotal (the sync fills them in;
+-- DOs already saved get them on their next sync). The office's cost per DO, keyed in on the summary form
+-- (the sync never touches it).
+alter table public.delivery_orders add column if not exists subtotal numeric(14, 2);
+alter table public.delivery_orders add column if not exists cost numeric(14, 2) check (cost >= 0);
+alter table public.do_items add column if not exists amount numeric(14, 2);
+-- The lorry each trip went out with (the driver's lorry when the trip started), so meter readings chain per lorry.
+alter table public.trip_runs add column if not exists lorry_id uuid references public.lorries on delete set null;
+create or replace function public.stamp_trip_lorry() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.lorry_id is null then
+    new.lorry_id := (select l.id from public.lorries l where l.driver_id = new.driver_id);
+  end if;
+  return new;
+end $$;
+drop trigger if exists stamp_trip_lorry on public.trip_runs;
+create trigger stamp_trip_lorry before insert on public.trip_runs for each row execute function public.stamp_trip_lorry();
+-- Trips recorded before this: the driver's lorry now.
+update public.trip_runs r set lorry_id = l.id from public.lorries l where r.lorry_id is null and l.driver_id = r.driver_id;
+create index if not exists trip_runs_lorry_idx on public.trip_runs (lorry_id, back_at);
