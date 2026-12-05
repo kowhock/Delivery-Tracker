@@ -148,6 +148,10 @@ From each book it reads two kinds of documents and saves both as DOs through `im
 Rules:
 - Matched by Doc. No., so syncing again updates AutoCount's fields but never the driver, trip,
   status or delivery date set in this app. `doc_date` keeps AutoCount's Doc Date.
+- Contact phone is taken when a DO first arrives, then left alone (the office may fix it), except when the
+  DO's debtor is changed in AutoCount: then it takes the new customer's phone, and the DO's history shows
+  "Customer changed in AutoCount" with the old and new phone. DOs saved before `debtor_code` was kept only
+  get their code filled in on the next sync.
 - Branches: DO prefix / `M-<branch>` = delivering branch, Sales Location = agent's branch. Mapping in `lib/branches.ts`.
 - One-time backfill: `npm run autocount:sync -- --days 14` (goes one day at a time, because the API slows
   down on long results; days that fail are listed at the end so they can be run again). Add `--book UT,CG`

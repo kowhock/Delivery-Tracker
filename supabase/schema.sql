@@ -144,7 +144,7 @@ create table public.delivery_orders (
   so_id          uuid references public.sales_orders on delete set null, -- first linked SO (for links); all links in do_sales_orders
   so_no          text not null default '',     -- AutoCount Transfer From: the SO number(s), as exported
   customer_name  text not null,
-  debtor_code    text,                         -- AutoCount Debtor Code ("P01"), printed on the Pengerang trip form
+  debtor_code    text,                         -- AutoCount Debtor Code ("P01"): printed on the Pengerang trip form; when it changes, the sync takes the new phone
   contact_phone  text,
   address        text,                         -- AutoCount Delivery Address 1
   map_address    text,                         -- typed by the office when Google can't find `address`; null = use address

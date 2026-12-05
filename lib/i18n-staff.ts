@@ -224,6 +224,7 @@ const en = {
     event: {
       so_created: "Order created",
       do_created: "DO created",
+      customer_changed: "Customer changed in AutoCount",
       points: "Points changed",
       trip: "Trip arranged",
       linked: "Linked to AutoCount DO",
@@ -619,6 +620,7 @@ const zh: StaffDict = {
     event: {
       so_created: "订单建立",
       do_created: "DO 建立",
+      customer_changed: "AutoCount 已更换客户",
       points: "积分已更改",
       trip: "已安排行程",
       linked: "已关联 AutoCount DO",

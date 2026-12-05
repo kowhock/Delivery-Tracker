@@ -134,6 +134,7 @@ export type DeliveryOrder = {
 export const EVENT_LABEL: Record<string, string> = {
   so_created: "Order created",
   do_created: "DO created",
+  customer_changed: "Customer changed in AutoCount",
   points: "Points changed",
   trip: "Trip arranged",
   linked: "Linked to AutoCount DO",
