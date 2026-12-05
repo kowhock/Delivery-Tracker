@@ -1,4 +1,4 @@
-import { isMobile, normalizePhone } from "./format";
+import { firstMobile, isMobile, splitPhones } from "./format";
 
 const COMPANY = process.env.NEXT_PUBLIC_COMPANY_NAME || "us";
 
@@ -18,9 +18,15 @@ export const MESSAGES = {
     `Thank you for choosing ${COMPANY}!`,
 };
 
-/** Returns a wa.me link that opens WhatsApp with the message pre-filled, or null if no mobile number. */
+const waMe = (phone: string, text: string) => `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+
+/** A wa.me link to the first mobile number, with the message pre-filled, or null if there's no mobile number. */
 export function whatsappLink(rawPhone: string | null, text: string): string | null {
-  const phone = normalizePhone(rawPhone);
-  if (!isMobile(phone)) return null;
-  return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+  const phone = firstMobile(rawPhone);
+  return phone ? waMe(phone, text) : null;
+}
+
+/** One wa.me link per mobile number ("011-20678939/011-25735119" → two), so the driver can pick. */
+export function whatsappLinks(rawPhone: string | null, text: string): { phone: string; href: string }[] {
+  return splitPhones(rawPhone).filter((n) => isMobile(n)).map((phone) => ({ phone, href: waMe(phone, text) }));
 }

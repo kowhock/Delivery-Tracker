@@ -1,5 +1,5 @@
 import "server-only";
-import { isMobile, normalizePhone } from "./format";
+import { firstMobile } from "./format";
 
 // WhatsApp Cloud API (Meta): sends from the company's own number, so customers get the
 // "delivered" message + POD photo without the driver's phone. Setup steps are in the README.
@@ -21,8 +21,9 @@ export async function sendDeliveredNotice(
   vars: { customer_name: string; ref: string },
   photoUrl: string | null,
 ): Promise<SendResult> {
-  const phone = normalizePhone(rawPhone);
-  if (!isMobile(phone)) return { ok: false, error: "No mobile number" };
+  // Several numbers ("011-20678939/011-25735119"): only the first mobile one, so the customer gets one message.
+  const phone = firstMobile(rawPhone);
+  if (!phone) return { ok: false, error: "No mobile number" };
   const template = photoUrl ? TEMPLATE_PHOTO : TEMPLATE_TEXT;
   if (!template) return { ok: false, error: "No photo (no text-only template set up)" };
 

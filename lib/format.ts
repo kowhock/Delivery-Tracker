@@ -56,6 +56,16 @@ export function fmtQty(n: number): string {
   return Number(n).toLocaleString("en-MY", { maximumFractionDigits: 2 });
 }
 
+/** One number → WhatsApp format (60123456789), or null. Anything that isn't a digit (dashes, a name) is dropped. */
+function toMsisdn(part: string): string | null {
+  let d = part.replace(/\D/g, "");
+  if (d.startsWith("0")) d = "6" + d;
+  else if (d.startsWith("1")) d = "60" + d;
+  return /^60\d{8,10}$/.test(d) ? d : null;
+}
+
+const PHONE_SEPARATORS = /[\/,;&]|\bor\b/i;
+
 /**
  * Turns messy Malaysian phone numbers into WhatsApp format (60123456789).
  * "012-345 6789", "+6012 3456789", "12-3456789" → "60123456789".
@@ -64,21 +74,28 @@ export function fmtQty(n: number): string {
  */
 export function normalizePhone(raw: string | null | undefined): string | null {
   if (!raw) return null;
-  const first = raw.split(/[\/,;]|\bor\b/i)[0];
-  let d = first.replace(/\D/g, "");
-  if (d.startsWith("0")) d = "6" + d;
-  else if (d.startsWith("1")) d = "60" + d;
-  return /^60\d{8,10}$/.test(d) ? d : null;
+  return toMsisdn(raw.split(PHONE_SEPARATORS)[0]);
 }
 
 /**
- * What the Call button dials: the first number of "011-2067 8939/011-2573 5119" or "012-7165113-MR CHIA"
- * as +60…, so the phone doesn't get both numbers or a name. Unreadable → the text as it is.
+ * Every number in a phone field, in order, without repeats: AutoCount has one phone field, so a DO with two
+ * numbers comes as "011-20678939/011-25735119". "012-7165113-MR CHIA" → just the number.
  */
-export function telHref(raw: string): string {
-  const n = normalizePhone(raw);
-  return n ? `tel:+${n}` : `tel:${raw.trim()}`;
+export function splitPhones(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  const out: string[] = [];
+  for (const part of raw.split(PHONE_SEPARATORS)) {
+    const n = toMsisdn(part);
+    if (n && !out.includes(n)) out.push(n);
+  }
+  return out;
 }
+
+/** The first number that can get WhatsApp (a landline listed first is skipped), or null. */
+export const firstMobile = (raw: string | null | undefined) => splitPhones(raw).find((n) => isMobile(n)) ?? null;
+
+/** "601120678939" → "…8939": tells the buttons of two numbers apart. */
+export const phoneTail = (n: string) => `…${n.slice(-4)}`;
 
 /** Mobile numbers (601x...) can receive WhatsApp; landlines (603...) cannot. */
 export function isMobile(normalized: string | null): boolean {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, dateRange, dayLabel, driverLabel, fmtMoney, fmtTime, isMobile, mapAddress, mapsLinks, normalizePhone, parseTime, telHref, weekRange } from "./format";
+import { addDays, dateRange, dayLabel, driverLabel, fmtMoney, fmtTime, isMobile, mapAddress, mapsLinks, normalizePhone, parseTime, firstMobile, phoneTail, splitPhones, weekRange } from "./format";
 
 describe("normalizePhone", () => {
   it.each([
@@ -100,13 +100,27 @@ describe("parseTime", () => {
   it.each(["", "25:00", "13pm", "9:75", "noon"])("rejects %j", (raw) => expect(parseTime(raw)).toBeNull());
 });
 
-describe("telHref", () => {
-  it("dials only the first number, without names", () => {
-    expect(telHref("011-20678939/011-25735119")).toBe("tel:+601120678939");
-    expect(telHref("012-7165113-MR CHIA")).toBe("tel:+60127165113");
-    expect(telHref("03-1234 5678")).toBe("tel:+60312345678");
+describe("splitPhones", () => {
+  it("lists every number in one AutoCount phone field", () => {
+    expect(splitPhones("011-20678939/011-25735119")).toEqual(["601120678939", "601125735119"]);
+    expect(splitPhones("012-3456789, 03-1234 5678 or 019-8765432")).toEqual(["60123456789", "60312345678", "60198765432"]);
+    expect(splitPhones("012-3456789 & 013-3456789")).toEqual(["60123456789", "60133456789"]);
   });
-  it("keeps text it can't read as it is", () => {
-    expect(telHref(" 12345 ")).toBe("tel:12345");
+  it("drops names and repeats, and parts that aren't numbers", () => {
+    expect(splitPhones("012-7165113-MR CHIA")).toEqual(["60127165113"]);
+    expect(splitPhones("012-7165113 / 0127165113 / MR CHIA")).toEqual(["60127165113"]);
+    expect(splitPhones(null)).toEqual([]);
+    expect(splitPhones("-")).toEqual([]);
+  });
+});
+
+describe("firstMobile", () => {
+  it("is the first number that can get WhatsApp, skipping a landline in front", () => {
+    expect(firstMobile("011-20678939/011-25735119")).toBe("601120678939");
+    expect(firstMobile("03-1234 5678 / 012-3456789")).toBe("60123456789");
+    expect(firstMobile("03-1234 5678")).toBeNull();
+  });
+  it("shows the last digits to tell numbers apart", () => {
+    expect(phoneTail("601120678939")).toBe("…8939");
   });
 });

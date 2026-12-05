@@ -4,8 +4,8 @@ import { useEffect, useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { markDelivered, markFailed, startDelivery, tripOut } from "@/app/actions";
 import { DoBadge } from "./StatusBadge";
-import { fmtQty, mapAddress, mapsLinks, telHref } from "@/lib/format";
-import { MESSAGES, whatsappLink } from "@/lib/whatsapp";
+import { fmtQty, mapAddress, mapsLinks, phoneTail, splitPhones } from "@/lib/format";
+import { MESSAGES, whatsappLinks } from "@/lib/whatsapp";
 import { TIME_SLOTS, type DeliveryOrder } from "@/lib/types";
 import { DICT, type Lang } from "@/lib/i18n";
 import { pointsVisible } from "@/lib/commission";
@@ -29,8 +29,11 @@ export function JobCard({ job, driverName, lang = "en", locked = false, showPoin
   const [error, setError] = useState<string | null>(null);
 
   const msgData = { customer_name: job.customer_name, so_no: job.so_no, do_no: job.do_no, driverName };
-  const waOnTheWay = whatsappLink(job.contact_phone, MESSAGES.out_for_delivery(msgData));
-  const waDelivered = whatsappLink(job.contact_phone, MESSAGES.delivered(msgData));
+  // A DO can list several numbers ("011-20678939/011-25735119"): a button each, told apart by the last digits.
+  const phones = splitPhones(job.contact_phone);
+  const tail = (n: string, many: boolean) => (many ? ` ${phoneTail(n)}` : "");
+  const waOnTheWay = whatsappLinks(job.contact_phone, MESSAGES.out_for_delivery(msgData));
+  const waDelivered = whatsappLinks(job.contact_phone, MESSAGES.delivered(msgData));
   // The office's typed address goes to the exact spot Google found for it.
   const address = mapAddress(job);
   const noteLines = itemNoteLines(job.item_note);
@@ -77,7 +80,8 @@ export function JobCard({ job, driverName, lang = "en", locked = false, showPoin
           <div className="grid grid-cols-3 gap-2">
             {maps && <a href={maps.waze} className="btn-neutral px-2">Waze</a>}
             {maps && <a href={maps.google} className="btn-neutral px-2">Maps</a>}
-            {job.contact_phone && <a href={telHref(job.contact_phone)} className="btn-neutral px-2">{t.call}</a>}
+            {phones.map((n) => <a key={n} href={`tel:+${n}`} className="btn-neutral px-2">{t.call}{tail(n, phones.length > 1)}</a>)}
+            {!phones.length && job.contact_phone && <a href={`tel:${job.contact_phone.trim()}`} className="btn-neutral px-2">{t.call}</a>}
           </div>
         )}
 
@@ -122,9 +126,9 @@ export function JobCard({ job, driverName, lang = "en", locked = false, showPoin
 
         {!locked && job.status === "out_for_delivery" && mode === "idle" && (
           <div className="space-y-2">
-            {waOnTheWay && (
-              <a href={waOnTheWay} target="_blank" className="btn-whatsapp w-full">{t.onTheWay}</a>
-            )}
+            {waOnTheWay.map((w) => (
+              <a key={w.phone} href={w.href} target="_blank" className="btn-whatsapp w-full">{t.onTheWay}{tail(w.phone, waOnTheWay.length > 1)}</a>
+            ))}
             <div className="grid grid-cols-2 gap-2">
               <button onClick={() => setMode("fail")} className="btn-neutral py-3 text-rose-600">{t.cantDeliver}</button>
               <button onClick={() => setMode("deliver")} className="btn-kh py-3">{t.delivered}</button>
@@ -146,8 +150,10 @@ export function JobCard({ job, driverName, lang = "en", locked = false, showPoin
         {finished && (
           job.wa_sent_at
             ? <p className="text-center text-sm text-emerald-700">{t.waSent}</p>
-            : waDelivered
-              ? <a href={waDelivered} target="_blank" className="btn-whatsapp w-full">{t.sendDelivered}</a>
+            : waDelivered.length
+              ? <div className="space-y-2">{waDelivered.map((w) => (
+                  <a key={w.phone} href={w.href} target="_blank" className="btn-whatsapp w-full">{t.sendDelivered}{tail(w.phone, waDelivered.length > 1)}</a>
+                ))}</div>
               : <p className="text-center text-sm text-emerald-700">{t.deliveredDone}</p>
         )}
 
