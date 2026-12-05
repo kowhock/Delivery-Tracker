@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { markDelivered, markFailed, startDelivery, tripOut } from "@/app/actions";
 import { DoBadge } from "./StatusBadge";
-import { fmtQty, mapAddress, mapsLinks } from "@/lib/format";
+import { fmtQty, mapAddress, mapsLinks, telHref } from "@/lib/format";
 import { MESSAGES, whatsappLink } from "@/lib/whatsapp";
 import { TIME_SLOTS, type DeliveryOrder } from "@/lib/types";
 import { DICT, type Lang } from "@/lib/i18n";
@@ -77,7 +77,7 @@ export function JobCard({ job, driverName, lang = "en", locked = false, showPoin
           <div className="grid grid-cols-3 gap-2">
             {maps && <a href={maps.waze} className="btn-neutral px-2">Waze</a>}
             {maps && <a href={maps.google} className="btn-neutral px-2">Maps</a>}
-            {job.contact_phone && <a href={`tel:${job.contact_phone}`} className="btn-neutral px-2">{t.call}</a>}
+            {job.contact_phone && <a href={telHref(job.contact_phone)} className="btn-neutral px-2">{t.call}</a>}
           </div>
         )}
 

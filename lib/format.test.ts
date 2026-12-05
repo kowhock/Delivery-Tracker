@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, dateRange, dayLabel, driverLabel, fmtMoney, fmtTime, isMobile, mapAddress, mapsLinks, normalizePhone, parseTime, weekRange } from "./format";
+import { addDays, dateRange, dayLabel, driverLabel, fmtMoney, fmtTime, isMobile, mapAddress, mapsLinks, normalizePhone, parseTime, telHref, weekRange } from "./format";
 
 describe("normalizePhone", () => {
   it.each([
@@ -98,4 +98,15 @@ describe("parseTime", () => {
   ])("%s → %s", (raw, want) => expect(parseTime(raw)).toBe(want));
 
   it.each(["", "25:00", "13pm", "9:75", "noon"])("rejects %j", (raw) => expect(parseTime(raw)).toBeNull());
+});
+
+describe("telHref", () => {
+  it("dials only the first number, without names", () => {
+    expect(telHref("011-20678939/011-25735119")).toBe("tel:+601120678939");
+    expect(telHref("012-7165113-MR CHIA")).toBe("tel:+60127165113");
+    expect(telHref("03-1234 5678")).toBe("tel:+60312345678");
+  });
+  it("keeps text it can't read as it is", () => {
+    expect(telHref(" 12345 ")).toBe("tel:12345");
+  });
 });

@@ -71,6 +71,15 @@ export function normalizePhone(raw: string | null | undefined): string | null {
   return /^60\d{8,10}$/.test(d) ? d : null;
 }
 
+/**
+ * What the Call button dials: the first number of "011-2067 8939/011-2573 5119" or "012-7165113-MR CHIA"
+ * as +60…, so the phone doesn't get both numbers or a name. Unreadable → the text as it is.
+ */
+export function telHref(raw: string): string {
+  const n = normalizePhone(raw);
+  return n ? `tel:+${n}` : `tel:${raw.trim()}`;
+}
+
 /** Mobile numbers (601x...) can receive WhatsApp; landlines (603...) cannot. */
 export function isMobile(normalized: string | null): boolean {
   return !!normalized && /^601\d{8,9}$/.test(normalized);

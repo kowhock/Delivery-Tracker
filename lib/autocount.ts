@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { branchFromDoNo, branchFromLocation, isRetiredDo } from "./branches";
-import { debtorChanges, splitDocNos, type AcDeliveryOrder, type AcImportResult, type AcSalesOrder } from "./autocount-rows";
+import { phoneChanges, splitDocNos, type AcDeliveryOrder, type AcImportResult, type AcSalesOrder } from "./autocount-rows";
 import { todayMY } from "./format";
 
 /**
@@ -127,12 +127,13 @@ export async function importAcDeliveryOrders(supabase: SupabaseClient, input: Ac
   const before = await existingIds(supabase, "delivery_orders", "do_no", rows.map((r) => r.doc_no));
   const saved = new Map<string, string>();
 
-  // AutoCount-owned fields only. delivery_date/driver/trip/status stay as the office set them.
+  // AutoCount-owned fields only (the phone too: AutoCount wins). delivery_date/driver/trip/status stay as the office set them.
   const fields = (r: AcDeliveryOrder) => ({
     do_no: r.doc_no,
     so_no: splitDocNos(r.transfer_from).join(", "),
     customer_name: r.debtor_name!,
     debtor_code: r.debtor_code?.trim() || null,
+    contact_phone: r.phone,
     address: r.delivery_address,
     branch: r.book_branch ?? branchFromDoNo(r.doc_no),
     // A branch's own book uses its own Sales Locations ("KS" there is Kuala Selangor, not Kempas).
@@ -151,19 +152,19 @@ export async function importAcDeliveryOrders(supabase: SupabaseClient, input: Ac
   const fresh = rows.filter((r) => !before.has(r.doc_no));
   const old = rows.filter((r) => before.has(r.doc_no));
 
-  // Debtor changed in AutoCount → the new customer's phone (read before the update below saves the new code).
+  // What the app has now, to note phone changes in each DO's history (read before the update below).
   const savedDebtor = new Map<string, { debtor_code: string | null; contact_phone: string | null }>();
   for (const part of chunks(old.map((r) => r.doc_no))) {
     const { data, error } = await supabase.from("delivery_orders").select("do_no, debtor_code, contact_phone").in("do_no", part);
-    if (error) throw new Error(`Reading DOs' debtors: ${error.message}. Has supabase/upgrade.sql been run?`);
+    if (error) throw new Error(`Reading DOs' phones: ${error.message}. Has supabase/upgrade.sql been run?`);
     for (const d of data ?? []) savedDebtor.set(d.do_no, { debtor_code: d.debtor_code, contact_phone: d.contact_phone });
   }
-  const changedDebtor = debtorChanges(savedDebtor, old);
+  const changedPhone = phoneChanges(savedDebtor, old);
 
   for (const part of chunks(fresh)) {
     const { data, error } = await supabase
       .from("delivery_orders")
-      .insert(part.map((r) => ({ ...fields(r), contact_phone: r.phone, delivery_date: r.date ?? todayMY() })))
+      .insert(part.map((r) => ({ ...fields(r), delivery_date: r.date ?? todayMY() })))
       .select("id, do_no");
     if (error) {
       result.errors.push(error.code === "23505"
@@ -173,16 +174,10 @@ export async function importAcDeliveryOrders(supabase: SupabaseClient, input: Ac
     }
     for (const r of data ?? []) saved.set(r.do_no, r.id);
   }
-  // A DO whose debtor changed saves its new phone in the same write as the new debtor code: if that write
-  // fails, the old code stays and the next sync tries again. Separate writes, because a bulk upsert would
-  // blank contact_phone on the rows that don't send it.
-  const newPhone = new Map(changedDebtor.map((c) => [c.do_no, c.phone]));
-  const sameCustomer = old.filter((r) => !newPhone.has(r.doc_no)).map(fields);
-  const newCustomer = old.filter((r) => newPhone.has(r.doc_no)).map((r) => ({ ...fields(r), contact_phone: newPhone.get(r.doc_no) ?? null }));
-  for (const part of [...chunks(sameCustomer), ...chunks(newCustomer)]) {
+  for (const part of chunks(old)) {
     const { data, error } = await supabase
       .from("delivery_orders")
-      .upsert(part, { onConflict: "do_no" })
+      .upsert(part.map(fields), { onConflict: "do_no" })
       .select("id, do_no");
     if (error) {
       result.errors.push(`Updating DOs: ${error.message}`);
@@ -195,15 +190,16 @@ export async function importAcDeliveryOrders(supabase: SupabaseClient, input: Ac
   result.created = created.map(([no]) => no);
   result.updated = [...saved.keys()].filter((no) => before.has(no));
 
-  for (const c of changedDebtor) {
+  for (const c of changedPhone) {
     const id = saved.get(c.do_no);
-    if (!id) continue; // its write above failed: the next sync tries again (the old debtor code is still saved)
+    if (!id) continue; // its write above failed: the next sync tries again (the old phone is still saved)
+    const phones = `Phone ${c.old_phone ?? "(none)"} → ${c.phone ?? "(none)"}`;
     await supabase.from("status_events").insert({
       do_id: id,
-      status: "customer_changed",
-      note: `Customer changed in AutoCount: ${c.from} → ${c.to}. Phone ${c.old_phone ?? "(none)"} → ${c.phone ?? "(none)"}`,
+      status: c.debtor ? "customer_changed" : "phone_changed",
+      note: c.debtor ? `Customer changed in AutoCount: ${c.debtor.from} → ${c.debtor.to}. ${phones}` : `From AutoCount. ${phones}`,
     });
-    result.warnings.push(`${c.do_no}: customer changed in AutoCount (${c.from} → ${c.to}), phone updated`);
+    result.warnings.push(`${c.do_no}: ${c.debtor ? `customer changed in AutoCount (${c.debtor.from} → ${c.debtor.to}), ` : ""}phone ${c.old_phone ?? "(none)"} → ${c.phone ?? "(none)"}`);
   }
 
   // Item lines: the AutoCount API sends them, so replace them on every sync.
