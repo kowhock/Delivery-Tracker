@@ -69,7 +69,7 @@ export function DoOutstanding({
   createdAt?: string;
   docDate?: string | null;
   handOver?: HandOverInfo;
-  officeCancel?: { reason: string | null };
+  officeCancel?: { reason: string | null; attempts?: number; canEditPoints?: boolean };
   /** Special orders the user may print (lib/special.ts canPrintSpecial): a Print button in the popup. */
   print?: { printed: number };
 }) {
@@ -189,7 +189,7 @@ export function DoOutstanding({
                 )}
               </div>
               {history && events && <History events={events} />}
-              {officeCancel && <OfficeCancel doId={doId} doNo={doNo} reason={officeCancel.reason} />}
+              {officeCancel && <OfficeCancel doId={doId} doNo={doNo} {...officeCancel} />}
             </div>
 
             <div className="flex items-end justify-between gap-3 border-t border-slate-100 px-5 py-3">

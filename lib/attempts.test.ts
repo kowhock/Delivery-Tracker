@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attemptPoints } from "./attempts";
+import { attemptEarns, attemptPoints } from "./attempts";
 import { withTripPoints } from "./commission";
 
 describe("attemptPoints", () => {
@@ -40,5 +40,17 @@ describe("attemptPoints", () => {
       { id: "do", driver_id: "d1", delivery_date: "2026-11-20", trip_no: 1, points: 3, points_manual: false },
     ]);
     expect(rows.reduce((s, r) => s + (r.points ?? 0), 0)).toBe(3);
+  });
+});
+
+describe("attemptEarns", () => {
+  it("earns while the DO is live", () => {
+    expect(attemptEarns(false, false)).toBe(true);
+    expect(attemptEarns(false, true)).toBe(true); // cancel undone: earns again
+  });
+
+  it("still earns after the DO is cancelled (CN), unless its points were taken away on cancel", () => {
+    expect(attemptEarns(true, false)).toBe(true);
+    expect(attemptEarns(true, true)).toBe(false);
   });
 });

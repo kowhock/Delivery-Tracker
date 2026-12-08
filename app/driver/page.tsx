@@ -4,7 +4,7 @@ import type { DeliveryOrder } from "@/lib/types";
 import { JobCard } from "@/components/JobCard";
 import { CommissionBar } from "@/components/CommissionBar";
 import { dayTotals, pointsVisible, withTripPoints } from "@/lib/commission";
-import { attemptPoints, failedAttempts } from "@/lib/attempts";
+import { attemptEarns, attemptPoints, failedAttempts } from "@/lib/attempts";
 import { driverSeesPoints } from "@/lib/branches";
 import { pointsOffBranches } from "@/lib/geo";
 import { signOut } from "../actions";
@@ -67,18 +67,20 @@ export default async function DriverPage({ searchParams }: { searchParams: Promi
   // driver): they stay in the trip they failed in, so the driver still sees them (and their points).
   const { data: attemptRows } = await supabase
     .from("delivery_attempts")
-    .select("id, do_id, driver_id, delivery_date, trip_no, failed_at, failed_reason, points, do:delivery_orders!inner(do_no, customer_name, address, map_address, points, points_manual, status, driver_id, delivery_date, trip_no, cancelled)")
+    .select("id, do_id, driver_id, delivery_date, trip_no, failed_at, failed_reason, points, lost_on_cancel, do:delivery_orders!inner(do_no, customer_name, address, map_address, points, points_manual, status, driver_id, delivery_date, trip_no, cancelled)")
     .eq("driver_id", user.id)
     .eq("delivery_date", date)
-    .eq("do.cancelled", false)
     .order("failed_at");
   type FailedTry = { id: string; driver_id: string; delivery_date: string; trip_no: number; failed_at: string; failed_reason: string | null; do_no: string; customer_name: string; address: string | null; map_address: string | null; points: number | null; points_manual: boolean; failedTry: true };
   const failedTries: FailedTry[] = [];
   const keyedCards = new Map<string, number>(); // still-Failed DOs whose attempt has points keyed in by the office
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  for (const { do: d, points, ...a } of (attemptRows ?? []) as any[]) {
+  for (const { do: d, points, lost_on_cancel, ...a } of (attemptRows ?? []) as any[]) {
+    // DO cancelled since (CN): the failed trip still shows and earns, unless its points were taken away on cancel.
+    if (!attemptEarns(d.cancelled, lost_on_cancel)) continue;
     // Still Failed in this same trip: its own card already shows it (with the keyed-in points, if any).
-    if (d.status === "failed" && d.driver_id === a.driver_id && d.delivery_date === a.delivery_date && d.trip_no === a.trip_no) {
+    // A cancelled DO has no card of its own any more, so it shows as a failed try instead.
+    if (!d.cancelled && d.status === "failed" && d.driver_id === a.driver_id && d.delivery_date === a.delivery_date && d.trip_no === a.trip_no) {
       if (points != null) keyedCards.set(a.do_id, points);
       continue;
     }

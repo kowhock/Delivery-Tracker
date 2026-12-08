@@ -183,7 +183,7 @@ const en = {
   // "Mark cancelled": AutoCount cancelled the DO but the sync missed it.
   officeCancel: {
     heading: "Cancelled in AutoCount but still here?",
-    hint: "Mark it cancelled: it leaves the board, the driver's jobs and commission. Undo any time.",
+    hint: "Mark it cancelled: it leaves the board and the driver's jobs. Failed trips on it can keep their points. Undo any time.",
     reason: "Why (e.g. cancelled in AutoCount by Ali)",
     mark: "Mark cancelled",
     marking: "Saving…",
@@ -191,6 +191,12 @@ const en = {
     by: (reason: string) => `Marked cancelled: ${reason}`,
     undo: "Undo cancel",
     confirm: (doNo: string) => `Mark ${doNo} cancelled? It comes off the board, the driver's jobs and commission.`,
+    attemptsTitle: (n: number) => `This DO has ${n} failed delivery ${n === 1 ? "trip" : "trips"}.`,
+    attemptsAsk: (doNo: string) => `Cancel ${doNo}: keep the driver's points for the failed trip(s), or remove them?`,
+    keepPoints: "Keep points & cancel",
+    losePoints: "Remove points & cancel",
+    back: "Back",
+    noPointsAccess: "Only admins and staff with points access can remove points.",
   },
 
   popup: {
@@ -580,7 +586,7 @@ const zh: StaffDict = {
 
   officeCancel: {
     heading: "AutoCount 已取消但仍在这里？",
-    hint: "标记为已取消：从看板、司机任务和佣金中移除。可随时撤销。",
+    hint: "标记为已取消：从看板和司机任务中移除。失败趟可保留分数。可随时撤销。",
     reason: "原因（例如：Ali 已在 AutoCount 取消）",
     mark: "标记为已取消",
     marking: "保存中…",
@@ -588,6 +594,12 @@ const zh: StaffDict = {
     by: (reason) => `已标记取消：${reason}`,
     undo: "撤销取消",
     confirm: (doNo) => `确定把 ${doNo} 标记为已取消？它会从看板、司机任务和佣金中移除。`,
+    attemptsTitle: (n) => `此 DO 有 ${n} 趟送货失败。`,
+    attemptsAsk: (doNo) => `取消 ${doNo}：保留司机这些失败趟的分数，还是扣除？`,
+    keepPoints: "保留分数并取消",
+    losePoints: "扣除分数并取消",
+    back: "返回",
+    noPointsAccess: "只有管理员和有分数权限的员工可以扣除分数。",
   },
 
   popup: {

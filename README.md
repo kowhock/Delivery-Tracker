@@ -49,7 +49,11 @@ where id = (select id from auth.users where email = 'glg-admin@company.com');
 3. **Create the database**: Supabase → SQL Editor → paste all of `supabase/schema.sql` → Run.
    Changing the database later: put the change in `supabase/upgrade.sql`, run it, copy it into `schema.sql`, then empty `upgrade.sql` (steps at the top of that file).
 4. **Connect the app**: copy `.env.example` to `.env.local` and fill in the URL and anon/publishable key from Supabase → Project Settings → API.
-5. **Create users**: Supabase → Authentication → Users → Add user → Create new user, tick *Auto Confirm User*.
+5. **Create users**: easiest from the app, once you're an admin with every branch: set `SUPABASE_SERVICE_ROLE_KEY`
+   (Supabase → Project Settings → API → service_role; server only, in `.env.local` and on the host), then
+   Deliveries → Admin access → **Accounts** makes a login with its role, branch and name, and resets forgotten
+   passwords. Only admins with no branch (or `ALL`) see it; branch and franchise admins don't.
+   Or by hand: Supabase → Authentication → Users → Add user → Create new user, tick *Auto Confirm User*.
    For a username login, use the email `<username>@khdelivery.my` (e.g. `ali@khdelivery.my` signs in as `ali`;
    lowercase, no spaces). It's never emailed, so reset forgotten passwords from that same Users page.
    Real emails also work — type the full email at sign-in. Everyone starts as a `driver`. Make yourself admin in the SQL Editor:

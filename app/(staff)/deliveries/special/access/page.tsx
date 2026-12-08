@@ -3,10 +3,14 @@ import { requireAdmin } from "@/lib/auth";
 import { StaffAccessToggle } from "@/components/StaffAccessToggle";
 import { BranchPointsToggle } from "@/components/BranchPointsToggle";
 import { LORRY_BRANCHES, lockedBranches, userBranches } from "@/lib/branches";
+import { AccountsAdmin, type AccountRow } from "@/components/AccountsAdmin";
+import { canManageAccounts, usernameOf } from "@/lib/accounts";
+import { createAdminClient, NO_SERVICE_KEY } from "@/lib/supabase/admin";
 
 /**
  * Admin: what each dispatcher may do beyond the usual (lib/access.ts). Admins always can.
  * An admin with a branch (e.g. a franchise's) sees only their branch's dispatchers and points switch.
+ * Accounts (make a login, reset a password) only shows for admins with every branch.
  */
 export default async function AdminAccessPage() {
   const { supabase, profile } = await requireAdmin();
@@ -17,6 +21,7 @@ export default async function AdminAccessPage() {
   const dispatchers = ((data ?? []) as { id: string; full_name: string; branch: string | null; sdo_goods: boolean | null; points_edit: boolean | null }[])
     .filter((d) => !locked || (userBranches(d.branch).length > 0 && userBranches(d.branch).every((b) => locked.includes(b))));
   const branches = LORRY_BRANCHES.filter((b) => !locked || locked.includes(b.code));
+  const accounts = canManageAccounts(profile) ? await loadAccounts(supabase) : null;
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -62,6 +67,36 @@ export default async function AdminAccessPage() {
           <BranchPointsToggle key={b.code} branch={b.code} name={b.name} on={!pointsOff.has(b.code)} />
         ))}
       </div>
+
+      {accounts && (
+        <section className="space-y-3">
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">Accounts</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Make a login (it works at once, nothing is emailed) and reset a forgotten password. Only admins with every branch see this.
+            </p>
+          </div>
+          <AccountsAdmin accounts={accounts.rows} keyMissing={accounts.keyMissing} />
+        </section>
+      )}
     </div>
   );
+}
+
+/** Everyone's profile with their username (the login email lives in Supabase Auth, read with the service key). */
+async function loadAccounts(supabase: Awaited<ReturnType<typeof requireAdmin>>["supabase"]): Promise<{ rows: AccountRow[]; keyMissing: string | null }> {
+  const admin = createAdminClient();
+  if (!admin) return { rows: [], keyMissing: NO_SERVICE_KEY };
+  const emails = new Map<string, string>();
+  for (let page = 1; page <= 20; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) return { rows: [], keyMissing: `Could not read the logins: ${error.message}` };
+    for (const u of data.users) emails.set(u.id, u.email ?? "");
+    if (data.users.length < 1000) break;
+  }
+  const { data } = await supabase.from("profiles").select("id, full_name, role, branch").order("full_name");
+  const rows = ((data ?? []) as Omit<AccountRow, "username">[])
+    .filter((p) => emails.has(p.id) && emails.get(p.id) !== process.env.SUPABASE_SYNC_EMAIL) // not the AutoCount sync's login
+    .map((p) => ({ ...p, username: usernameOf(emails.get(p.id)) }));
+  return { rows, keyMissing: null };
 }

@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * Failed delivery attempts that earn commission, shaped like delivered DOs so `withTripPoints`
  * and `dayTotals` count them: `id` is the attempt's, `delivered_at` is when it failed, and the
  * points are the DO's own — or the attempt's own when staff keyed them in on the trip form (`attempt_points`).
+ * Attempts on a cancelled DO count too unless their points were taken away on cancel (attemptEarns).
  * See delivery_attempts in supabase/schema.sql.
  */
 export type FailedAttempt = {
@@ -38,19 +39,30 @@ export function attemptPoints(own: number | null, doPoints: number | null, doPoi
   return own != null ? { points: own, points_manual: true } : { points: doPoints, points_manual: doPointsManual };
 }
 
+/**
+ * Whether a failed attempt still earns: always while its DO is live; once the DO is cancelled (CN in
+ * AutoCount, "Mark cancelled", or a voided special DO) it still earns — the driver made the trip — unless
+ * staff with points access chose on "Mark cancelled" to take its points away (lost_on_cancel).
+ */
+export function attemptEarns(doCancelled: boolean, lostOnCancel: boolean): boolean {
+  return !doCancelled || !lostOnCancel;
+}
+
 /** Attempts by these drivers on DOs assigned to days `from`..`to` (YYYY-MM-DD, inclusive). */
 export async function failedAttempts(supabase: SupabaseClient, driverIds: string[], from: string, to: string): Promise<FailedAttempt[]> {
   if (!driverIds.length) return [];
   const { data } = await supabase
     .from("delivery_attempts")
-    .select("id, do_id, driver_id, lorry_id, delivery_date, trip_no, started_at, failed_at, failed_reason, points, do:delivery_orders!inner(do_no, customer_name, address, map_address, points, points_manual, cancelled, branch)")
+    .select("id, do_id, driver_id, lorry_id, delivery_date, trip_no, started_at, failed_at, failed_reason, points, lost_on_cancel, do:delivery_orders!inner(do_no, customer_name, address, map_address, points, points_manual, cancelled, branch)")
     .in("driver_id", driverIds)
-    .eq("do.cancelled", false)
     .gte("delivery_date", from)
     .lte("delivery_date", to)
     .order("failed_at");
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (data ?? []).map(({ do: d, failed_at, points, ...a }: any) => ({
+  return (data ?? [])
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .filter((a: any) => attemptEarns(a.do.cancelled, a.lost_on_cancel))
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .map(({ do: d, failed_at, points, lost_on_cancel: _lost, ...a }: any) => ({
     ...a,
     delivered_at: failed_at,
     failed: true as const,

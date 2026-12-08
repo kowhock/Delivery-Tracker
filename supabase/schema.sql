@@ -289,7 +289,10 @@ create table public.delivery_attempts (
   failed_reason text,
   points        int check (points between 0 and 99), -- keyed in on the trip form; null = the DO's points
   points_by     uuid references public.profiles on delete set null,
-  points_at     timestamptz
+  points_at     timestamptz,
+  -- The DO was cancelled and staff with points access chose to take this trip's points away ("Mark
+  -- cancelled"). Otherwise a failed trip keeps earning after its DO is cancelled (CN).
+  lost_on_cancel boolean not null default false
 );
 create index delivery_attempts_driver_idx on public.delivery_attempts (driver_id, failed_at);
 create index delivery_attempts_do_idx on public.delivery_attempts (do_id);

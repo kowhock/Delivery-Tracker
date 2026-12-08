@@ -199,3 +199,19 @@ create trigger stamp_trip_lorry before insert on public.trip_runs for each row e
 -- Trips recorded before this: the driver's lorry now.
 update public.trip_runs r set lorry_id = l.id from public.lorries l where r.lorry_id is null and l.driver_id = r.driver_id;
 create index if not exists trip_runs_lorry_idx on public.trip_runs (lorry_id, back_at);
+
+-- 2026-12-08: A failed trip keeps the driver's points after its DO is cancelled (CN in AutoCount, "Mark
+-- cancelled", a voided special DO) — the driver still made the trip (lib/attempts.ts attemptEarns). On "Mark
+-- cancelled" staff with points access may take those points away instead: lost_on_cancel = true.
+-- RUN THIS BEFORE DEPLOYING THE APP (the app reads lost_on_cancel). Safe to run twice.
+alter table public.delivery_attempts add column if not exists lost_on_cancel boolean not null default false;
+-- Past records unchanged: failed trips on DOs already cancelled earned nothing, so they keep earning nothing.
+-- (Only once: a second run finds the column already there and changes nothing.)
+do $$
+begin
+  if not exists (select 1 from public.delivery_attempts where lost_on_cancel) then
+    update public.delivery_attempts a set lost_on_cancel = true
+    from public.delivery_orders d
+    where d.id = a.do_id and d.cancelled;
+  end if;
+end $$;

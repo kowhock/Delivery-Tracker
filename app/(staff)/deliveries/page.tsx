@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
+import { canEditPoints } from "@/lib/access";
 import { driverLabel, fmtDate, fmtDateTime, fmtTime, mapAddress, todayMY, weekRange } from "@/lib/format";
 import { withStartedAt } from "@/lib/delivery-times";
 import { BRANCHES, RETIRED_DO_PREFIXES, branchName, canPlan, isFranchise, deliveredOrSoldBy, driversForBranch, lockedBranches, pageBranch, userBranches } from "@/lib/branches";
@@ -442,7 +443,7 @@ export default async function DeliveriesPage({
                               // Only the DO's own branch assigns it to (or takes it back from) another branch.
                               print={j.source === "special" && canPrintSpecial(j, who) ? { printed: j.print_count } : undefined}
                               // A DO delivered by a trailer can still be moved to another trailer or taken back here.
-                              officeCancel={canOfficeCancel ? { reason: j.office_cancelled_at ? (j.office_cancel_reason ?? "") : null } : undefined}
+                              officeCancel={canOfficeCancel ? { reason: j.office_cancelled_at ? (j.office_cancel_reason ?? "") : null, attempts: j.attempts?.length ?? 0, canEditPoints: canEditPoints(profile) } : undefined}
                               handOver={(plannable || (mine && (j.trailer_id || j.outsource_trailer) && !j.voided_at)) && !j.is_oc && j.branch && !isFranchise(j.branch) && canPlan(profile.branch, j.branch)
                                 ? { branch: j.branch, helper: j.helper_branch, hasDriver: !!j.driver_id, trailer: trailerOf(j), trailers }
                                 : undefined}

@@ -657,23 +657,35 @@ async function officeCancelDo(doId: string) {
   if (!d) throw new Error("DO not found.");
   // canPlan: admins without a branch reach every DO; an admin with a branch only that branch's.
   if (!canPlan(profile.branch, d.branch)) throw new Error(`Only ${branchName(d.branch)} or an admin can do this.`);
-  return { supabase, user, d };
+  return { supabase, user, profile, d };
 }
 
-export async function markDoCancelled(doId: string, reason: string) {
+/**
+ * `keepAttemptPoints`: the DO's failed trips (delivery_attempts) keep earning the driver points after the
+ * cancel (default). Taking them away needs points access (lib/access.ts canEditPoints).
+ */
+export async function markDoCancelled(doId: string, reason: string, keepAttemptPoints = true) {
   const why = reason.trim();
   if (!why) throw new Error("Enter why it's cancelled.");
   if (why.length > 200) throw new Error("Keep the reason under 200 characters.");
-  const { supabase, user, d } = await officeCancelDo(doId);
+  const { supabase, user, profile, d } = await officeCancelDo(doId);
   if (d.source !== "autocount") throw new Error("Special DOs are voided by an admin instead.");
   if (d.cancelled) throw new Error(`${d.do_no} is already cancelled.`);
   if (!["pending", "assigned", "failed"].includes(d.status)) throw new Error("This DO is already on the road or delivered.");
+  if (!keepAttemptPoints && !canEditPoints(profile)) throw new Error(NO_POINTS_ACCESS);
+  // Before the cancel: if the cancel then fails, the DO is still live and its attempts earn either way.
+  const { data: attempts, error: aErr } = await supabase
+    .from("delivery_attempts")
+    .update({ lost_on_cancel: !keepAttemptPoints })
+    .eq("do_id", doId)
+    .select("id");
+  if (aErr) throw new Error(aErr.message);
   const { error } = await supabase
     .from("delivery_orders")
     .update({ office_cancelled_at: new Date().toISOString(), office_cancelled_by: user.id, office_cancel_reason: why, cancelled: true })
     .eq("id", doId);
   if (error) throw new Error(error.message);
-  await supabase.from("status_events").insert({ so_id: d.so_id, do_id: doId, status: d.status, note: `Marked cancelled (missed from AutoCount): ${why}` });
+  await supabase.from("status_events").insert({ so_id: d.so_id, do_id: doId, status: d.status, note: `Marked cancelled (missed from AutoCount): ${why}${attempts?.length ? (keepAttemptPoints ? " · failed trip points kept" : " · failed trip points removed") : ""}` });
   revalidateBoards();
 }
 
@@ -681,6 +693,9 @@ export async function markDoCancelled(doId: string, reason: string) {
 export async function undoDoCancelled(doId: string) {
   const { supabase, d } = await officeCancelDo(doId);
   if (!d.office_cancelled_at) return;
+  // Failed trips earn again; a later cancel (Mark cancelled or AutoCount's CN) starts from "keep".
+  const { error: aErr } = await supabase.from("delivery_attempts").update({ lost_on_cancel: false }).eq("do_id", doId);
+  if (aErr) throw new Error(aErr.message);
   const { error } = await supabase
     .from("delivery_orders")
     .update({ office_cancelled_at: null, office_cancelled_by: null, office_cancel_reason: null, cancelled: false })
