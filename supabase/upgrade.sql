@@ -219,9 +219,10 @@ end $$;
 -- 2026-12-09: Deliveries list, badge counts and dashboard filter "branch = X or helper_branch = X". With no index
 -- on helper_branch Postgres reads the whole delivery_orders table for every one of them (slow counts, and on
 -- 2026-12-09 03:19 UTC the connection pool ran out: 504s). Adds an index only; no data changes.
--- "concurrently" builds it without locking the table, but it can't run inside a transaction:
--- RUN THIS LINE ON ITS OWN in the SQL Editor (not together with the rest of this file). Safe to run twice.
-create index concurrently if not exists delivery_orders_helper_branch_idx on public.delivery_orders (helper_branch, delivery_date);
+-- Building it pauses saves to delivery_orders for a moment (reads carry on): run it at a quiet time. Safe to run twice.
+-- ("create index concurrently" avoids the pause, but the SQL Editor runs queries in a transaction, where it fails
+-- with 25001 — it only works on its own in a new, empty query.)
+create index if not exists delivery_orders_helper_branch_idx on public.delivery_orders (helper_branch, delivery_date);
 
 -- 2026-12-09: The AutoCount sync links SOs ↔ DOs only for the DOs it just saved, instead of every DO and SO
 -- ever imported after every save. Adds a function only; no data changes. Safe to run twice.
