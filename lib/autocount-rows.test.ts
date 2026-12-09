@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { phoneChanges, type AcDeliveryOrder } from "./autocount-rows";
+import { fullLinkPassDue, phoneChanges, sameValues, type AcDeliveryOrder } from "./autocount-rows";
 
 const doRow = (doc_no: string, debtor_code: string | null, phone: string | null): AcDeliveryOrder => ({
   doc_no, debtor_code, phone,
@@ -42,5 +42,42 @@ describe("phoneChanges", () => {
 
   it("skips DOs that aren't saved yet (new DOs take their phone on insert)", () => {
     expect(phoneChanges(saved([]), [doRow("GPD-2", "300G/005", "0122")])).toEqual([]);
+  });
+});
+
+describe("sameValues (skip writing DOs AutoCount didn't change)", () => {
+  const saved = { do_no: "GPD-1", total: "120.50", cancelled: false, ref: null, address: "1 Jalan A" };
+  it("same values, numbers by value, null = missing", () => {
+    expect(sameValues({ do_no: "GPD-1", total: 120.5, cancelled: false, ref: undefined, address: "1 Jalan A" }, saved)).toBe(true);
+  });
+  it("any difference is a change", () => {
+    expect(sameValues({ do_no: "GPD-1", total: 121 }, saved)).toBe(false);
+    expect(sameValues({ cancelled: true }, saved)).toBe(false);
+    expect(sameValues({ ref: "PO 9" }, saved)).toBe(false);
+    expect(sameValues({ address: "1 Jalan B" }, saved)).toBe(false);
+    expect(sameValues({ total: null }, saved)).toBe(false);
+  });
+  it("not saved yet: write", () => {
+    expect(sameValues({ do_no: "GPD-1" }, undefined)).toBe(false);
+  });
+  it("a column the read didn't return counts as a change", () => {
+    expect(sameValues({ subtotal: 100 }, saved)).toBe(false);
+  });
+});
+
+describe("fullLinkPassDue (nightly full SO ↔ DO linking)", () => {
+  // Malaysia = UTC+8
+  it("from 20:00 Malaysia time, once a day", () => {
+    expect(fullLinkPassDue(null, new Date("2026-12-09T12:00:00Z"))).toBe(true); // 20:00 MY
+    expect(fullLinkPassDue("2026-12-09", new Date("2026-12-09T13:00:00Z"))).toBe(false); // done today
+    expect(fullLinkPassDue("2026-12-08", new Date("2026-12-09T15:59:00Z"))).toBe(true); // 23:59 MY
+  });
+  it("not during the working day", () => {
+    expect(fullLinkPassDue(null, new Date("2026-12-09T03:00:00Z"))).toBe(false); // 11:00 MY
+    expect(fullLinkPassDue("2026-12-08", new Date("2026-12-09T11:59:00Z"))).toBe(false); // 19:59 MY
+  });
+  it("uses the Malaysia day, not UTC", () => {
+    // 2026-12-10 01:00 MY is still 2026-12-09 in UTC, and before 20:00: not due
+    expect(fullLinkPassDue("2026-12-09", new Date("2026-12-09T17:00:00Z"))).toBe(false);
   });
 });

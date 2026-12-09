@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { branchFromDoNo, branchFromLocation, isRetiredDo } from "./branches";
-import { phoneChanges, splitDocNos, type AcDeliveryOrder, type AcImportResult, type AcSalesOrder } from "./autocount-rows";
+import { phoneChanges, sameValues, splitDocNos, type AcDeliveryOrder, type AcImportResult, type AcSalesOrder } from "./autocount-rows";
 import { todayMY } from "./format";
 
 /**
@@ -38,7 +38,23 @@ async function existingIds(supabase: SupabaseClient, table: "sales_orders" | "de
   return found;
 }
 
-async function syncLinks(supabase: SupabaseClient, result: AcImportResult) {
+/**
+ * SO ↔ DO links, SO remarks / phone onto DOs, SOs fulfilled. With `doIds`: only for those DOs (and their
+ * SOs) — what a sync run saved — instead of every DO and SO ever imported, which got slower every day and
+ * ran after every save (supabase/upgrade.sql 2026-12-09). Without: the full pass (the sync's nightly safety net).
+ */
+export async function syncLinks(supabase: SupabaseClient, result: AcImportResult, doIds?: string[]) {
+  if (doIds) {
+    for (const part of chunks(doIds)) {
+      const { error } = await supabase.rpc("sync_autocount_links_for", { p_do_ids: part });
+      if (!error) continue;
+      // The database doesn't have it yet (upgrade.sql not run): the full pass, as before.
+      if (error.code === "PGRST202") return syncLinks(supabase, result);
+      result.errors.push(`Linking SOs and DOs: ${error.message}. Has supabase/upgrade.sql been run?`);
+      return;
+    }
+    return;
+  }
   const { error } = await supabase.rpc("sync_autocount_links");
   if (error) result.errors.push(`Linking SOs and DOs: ${error.message}. Has supabase/upgrade.sql been run?`);
 }
@@ -152,13 +168,21 @@ export async function importAcDeliveryOrders(supabase: SupabaseClient, input: Ac
   const fresh = rows.filter((r) => !before.has(r.doc_no));
   const old = rows.filter((r) => before.has(r.doc_no));
 
-  // What the app has now, to note phone changes in each DO's history (read before the update below).
-  const savedDebtor = new Map<string, { debtor_code: string | null; contact_phone: string | null }>();
+  // What the app has now (read before the update below): to note phone changes in each DO's history, and
+  // to skip DOs AutoCount didn't change — each sync re-reads the last ~10 minutes, and every write would
+  // reload every open office page. Columns = what fields() writes.
+  const savedRows = new Map<string, Record<string, unknown>>();
   for (const part of chunks(old.map((r) => r.doc_no))) {
-    const { data, error } = await supabase.from("delivery_orders").select("do_no, debtor_code, contact_phone").in("do_no", part);
-    if (error) throw new Error(`Reading DOs' phones: ${error.message}. Has supabase/upgrade.sql been run?`);
-    for (const d of data ?? []) savedDebtor.set(d.do_no, { debtor_code: d.debtor_code, contact_phone: d.contact_phone });
+    const { data, error } = await supabase
+      .from("delivery_orders")
+      .select("id, do_no, so_no, customer_name, debtor_code, contact_phone, address, branch, sales_branch, doc_date, ref, total, subtotal, invoice_no, created_user, cancelled, source")
+      .in("do_no", part);
+    if (error) throw new Error(`Reading DOs: ${error.message}. Has supabase/upgrade.sql been run?`);
+    for (const d of data ?? []) savedRows.set(d.do_no, d);
   }
+  const savedDebtor = new Map(
+    [...savedRows].map(([no, d]) => [no, { debtor_code: d.debtor_code as string | null, contact_phone: d.contact_phone as string | null }])
+  );
   const changedPhone = phoneChanges(savedDebtor, old);
 
   for (const part of chunks(fresh)) {
@@ -174,7 +198,16 @@ export async function importAcDeliveryOrders(supabase: SupabaseClient, input: Ac
     }
     for (const r of data ?? []) saved.set(r.do_no, r.id);
   }
-  for (const part of chunks(old)) {
+  // Unchanged: not written, but still counted as saved (its items and SO links are refreshed below, as before).
+  const changed = old.filter((r) => {
+    const s = savedRows.get(r.doc_no);
+    if (s && sameValues(fields(r), s)) {
+      saved.set(r.doc_no, s.id as string);
+      return false;
+    }
+    return true;
+  });
+  for (const part of chunks(changed)) {
     const { data, error } = await supabase
       .from("delivery_orders")
       .upsert(part.map(fields), { onConflict: "do_no" })
@@ -231,7 +264,7 @@ export async function importAcDeliveryOrders(supabase: SupabaseClient, input: Ac
     if (error) result.errors.push(`Linking SOs: ${error.message}`);
   }
 
-  await syncLinks(supabase, result);
+  await syncLinks(supabase, result, ids);
 
   // One DO may combine several SOs, but only of the same debtor.
   const debtorOf = new Map(rows.map((r) => [r.doc_no, r.debtor_code]));

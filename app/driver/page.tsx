@@ -16,6 +16,7 @@ import { mapAddress } from "@/lib/format";
 import { LangToggle } from "@/components/LangToggle";
 import { RealtimeRefresh } from "@/components/RealtimeRefresh";
 import { TripClock } from "@/components/TripClock";
+import { TripFold, type TripState } from "@/components/TripFold";
 import { isPengerang, type TripRun } from "@/lib/pengerang-trip";
 
 /** YYYY-MM-DD moved by `days`. */
@@ -43,18 +44,25 @@ export default async function DriverPage({ searchParams }: { searchParams: Promi
   const showPoints = driverSeesPoints(profile.branch, await pointsOffBranches(supabase));
 
   // Commission counts this driver's DOs assigned to the day (delivery_date), like the trip form.
-  const { data: deliveredRows } = await supabase
+  // Any read below that fails (e.g. the database is busy: 504) shows "couldn't load" instead of a day
+  // with 0 delivered / 0 points, which would look like the driver's commission was gone.
+  const loadErrors: string[] = [];
+  const { data: deliveredRows, error: deliveredErr } = await supabase
     .from("delivery_orders")
     .select("id, driver_id, delivery_date, trip_no, delivered_at, points, points_manual")
     .eq("driver_id", user.id)
     .eq("status", "delivered")
     .eq("cancelled", false)
     .eq("delivery_date", date);
+  if (deliveredErr) loadErrors.push(`delivered: ${deliveredErr.message}`);
   // Failed attempts earn their points too.
-  const failed = await failedAttempts(supabase, [user.id], date, date);
+  const failed = await failedAttempts(supabase, [user.id], date, date, { throwOnError: true }).catch((e: Error) => {
+    loadErrors.push(e.message);
+    return [];
+  });
   const day = dayTotals(withTripPoints([...(deliveredRows ?? []), ...failed])).get(date) ?? { delivered: 0, points: 0, missingPoints: 0 };
 
-  const { data } = await supabase
+  const { data, error: jobsErr } = await supabase
     .from("delivery_orders")
     .select("*, do_items(id, item_code, description, uom, qty)")
     .eq("driver_id", user.id)
@@ -63,14 +71,36 @@ export default async function DriverPage({ searchParams }: { searchParams: Promi
     .order("trip_no")
     .order("trip_seq")
     .order("created_at");
+  if (jobsErr) loadErrors.push(`jobs: ${jobsErr.message}`);
   // DOs this driver failed on this day that the office has since sent out again (another trip, day or
   // driver): they stay in the trip they failed in, so the driver still sees them (and their points).
-  const { data: attemptRows } = await supabase
+  const { data: attemptRows, error: attemptsErr } = await supabase
     .from("delivery_attempts")
     .select("id, do_id, driver_id, delivery_date, trip_no, failed_at, failed_reason, points, lost_on_cancel, do:delivery_orders!inner(do_no, customer_name, address, map_address, points, points_manual, status, driver_id, delivery_date, trip_no, cancelled)")
     .eq("driver_id", user.id)
     .eq("delivery_date", date)
     .order("failed_at");
+  if (attemptsErr) loadErrors.push(`attempts: ${attemptsErr.message}`);
+  if (loadErrors.length) {
+    console.error(`driver page ${user.id} ${date}: ${loadErrors.join("; ")}`);
+    return (
+      <div className="mx-auto min-h-dvh max-w-lg bg-white">
+        {/* Tries again by itself every 30 s, so the driver doesn't have to. */}
+        <RealtimeRefresh table="delivery_orders" filter={`driver_id=eq.${user.id}`} everyMs={30_000} instant />
+        <header className="flex h-[148px] items-center bg-black px-4">
+          <img src="/kowhock-logo.png" alt="Kow Hock" width={400} height={278} className="h-12 w-auto" />
+        </header>
+        <div className="px-4 pt-4">
+          <div className="card space-y-4 p-8 text-center text-slate-600">
+            <p>{t.loadFailed}</p>
+            <Link href={isToday ? "/driver" : `/driver?date=${date}`} className="inline-block rounded-lg bg-kh-yellow px-4 py-2 font-medium text-black">
+              {t.tryAgain}
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
   type FailedTry = { id: string; driver_id: string; delivery_date: string; trip_no: number; failed_at: string; failed_reason: string | null; do_no: string; customer_name: string; address: string | null; map_address: string | null; points: number | null; points_manual: boolean; failedTry: true };
   const failedTries: FailedTry[] = [];
   const keyedCards = new Map<string, number>(); // still-Failed DOs whose attempt has points keyed in by the office
@@ -116,14 +146,16 @@ export default async function DriverPage({ searchParams }: { searchParams: Promi
   const pengerang = isPengerang(profile.branch);
   const runs = new Map<number, TripRun>();
   if (pengerang) {
-    const { data: runRows } = await supabase.from("trip_runs").select("trip_no, out_at, back_at, km").eq("driver_id", user.id).eq("date", date);
+    const { data: runRows, error: runsErr } = await supabase.from("trip_runs").select("trip_no, out_at, back_at, km").eq("driver_id", user.id).eq("date", date);
+    // Without its OUT / BACK times the trip would look not started and could be keyed in again.
+    if (runsErr) throw new Error(`driver page trip_runs: ${runsErr.message}`);
     for (const r of (runRows ?? []) as TripRun[]) runs.set(r.trip_no, r);
   }
 
   return (
     <div className="mx-auto min-h-dvh max-w-lg bg-white pb-10">
       {/* The office may add, move or re-order this driver's DOs at any time. */}
-      <RealtimeRefresh table="delivery_orders" filter={`driver_id=eq.${user.id}`} everyMs={60_000} />
+      <RealtimeRefresh table="delivery_orders" filter={`driver_id=eq.${user.id}`} everyMs={60_000} instant />
       <header className="sticky top-0 z-10 bg-black px-4 pb-5 pt-4 text-white">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
@@ -169,22 +201,22 @@ export default async function DriverPage({ searchParams }: { searchParams: Promi
           <div className="card p-10 text-center text-slate-500">{isToday ? t.noJobsToday : t.noJobsOn(day_(date))}</div>
         )}
         {trips.map(({ no, jobs: trip, failed: tripFailed }, i) => {
-          // A trip stays folded while an earlier trip still has DOs to deliver; the driver can tap to open it.
-          const waitingOn = trips.slice(0, i).findIndex((x) => x.jobs.some((j) => j.status !== "delivered" && j.status !== "failed"));
-          const waiting = waitingOn >= 0;
+          // Folded while an earlier trip still has DOs to deliver, and once finished (components/TripFold.tsx). The driver taps to open.
+          const finishedDos = (x: (typeof trips)[number]) => x.jobs.every((j) => j.status === "delivered" || j.status === "failed");
+          const waitingOn = trips.slice(0, i).findIndex((x) => !finishedDos(x));
+          // Pengerang: finished only once the back time is in (TripClock below needs it keyed in first).
+          const finished = finishedDos(trips[i]) && (!pengerang || !trip.length || !!runs.get(no)?.back_at);
+          const state: TripState = waitingOn >= 0 ? "waiting" : finished ? "finished" : "active";
+          const doneNote = t.tripDone(trip.filter((x) => x.status === "delivered").length, trip.length);
           return (
             // Numbered 1, 2, 3… over the trips that have DOs, like Driver status (the saved trip_no can skip).
-            <details key={no} open={!waiting} className="group space-y-3">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 pt-2 text-sm font-semibold text-slate-600 [&::-webkit-details-marker]:hidden">
-                <span className="flex items-center gap-1.5">
-                  <span className="text-slate-400 transition-transform group-open:rotate-90" aria-hidden>›</span>
-                  {t.trip(i + 1)}
-                </span>
-                <span className={`font-normal text-slate-400 ${waiting ? "hidden group-open:inline" : ""}`}>
-                  {t.tripDone(trip.filter((x) => x.status === "delivered").length, trip.length)}
-                </span>
-                {waiting && <span className="font-normal text-slate-400 group-open:hidden">{t.tripLater(waitingOn + 1)}</span>}
-              </summary>
+            <TripFold
+              key={no}
+              state={state}
+              title={t.trip(i + 1)}
+              openNote={doneNote}
+              foldedNote={state === "waiting" ? t.tripLater(waitingOn + 1) : state === "finished" ? t.tripFinished(trip.filter((x) => x.status === "delivered").length, trip.length) : doneNote}
+            >
               {trip.map((j) => (
                 <JobCard key={j.id} job={j} driverName={profile.full_name} lang={lang} locked={date < today} showPoints={showPoints} tripStart={pengerang} />
               ))}
@@ -222,7 +254,7 @@ export default async function DriverPage({ searchParams }: { searchParams: Promi
                   <p className="text-xs text-slate-500">↻ {t.givenOutAgain}</p>
                 </article>
               ))}
-            </details>
+            </TripFold>
           );
         })}
       </div>

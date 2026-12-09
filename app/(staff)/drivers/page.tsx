@@ -88,7 +88,10 @@ export default async function DriversPage({
 
   return (
     <div className="space-y-5">
-      <RealtimeRefresh table="delivery_orders" />
+      {/* One branch: only its DOs and ones handed over to it — its drivers deliver only those (checkBranchDriver),
+          unless the branch has no drivers of its own. All branches: every change. */}
+      <RealtimeRefresh table="delivery_orders" filter={branch ? `branch=eq.${branch}` : undefined} />
+      {branch && <RealtimeRefresh table="delivery_orders" filter={`helper_branch=eq.${branch}`} />}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{T.title}</h1>

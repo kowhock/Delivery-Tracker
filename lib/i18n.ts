@@ -16,10 +16,13 @@ const en = {
   nextDay: "Next day",
   doneOf: (done: number, total: number) => `${done} of ${total} delivered`,
   noJobsToday: "No deliveries assigned to you today",
+  loadFailed: "Couldn't load your deliveries. The system is busy, please try again in a moment.",
+  tryAgain: "Try again",
   noJobsOn: (date: string) => `No deliveries on ${date}`,
   trip: (n: number) => `Trip ${n}`,
   tripDone: (done: number, total: number) => `${done}/${total} delivered`,
   tripLater: (n: number) => `Finish trip ${n} first · tap to open`,
+  tripFinished: (done: number, total: number) => `✓ ${done}/${total} delivered · tap to open`,
   status: { pending: "Unassigned", assigned: "Assigned", out_for_delivery: "Out for delivery", delivered: "Delivered", failed: "Failed" } as Record<DoStatus, string>,
 
   // Job card
@@ -101,10 +104,13 @@ const ms: typeof en = {
   nextDay: "Hari seterusnya",
   doneOf: (done, total) => `${done} daripada ${total} dihantar`,
   noJobsToday: "Tiada penghantaran untuk anda hari ini",
+  loadFailed: "Gagal memuatkan penghantaran anda. Sistem sedang sibuk, sila cuba lagi sebentar lagi.",
+  tryAgain: "Cuba lagi",
   noJobsOn: (date) => `Tiada penghantaran pada ${date}`,
   trip: (n) => `Trip ${n}`,
   tripDone: (done, total) => `${done}/${total} dihantar`,
   tripLater: (n) => `Habiskan trip ${n} dulu · tekan untuk buka`,
+  tripFinished: (done, total) => `✓ ${done}/${total} dihantar · tekan untuk buka`,
   status: { pending: "Belum diagih", assigned: "Diagih", out_for_delivery: "Dalam penghantaran", delivered: "Dihantar", failed: "Gagal" },
 
   ptsPending: "point belum ditetapkan",

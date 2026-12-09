@@ -9,7 +9,7 @@ import type { DoStatus, OutstandingTodo } from "./types";
  * item lines, special order reasons (Kurang Hantar…), DO / SO numbers, O/C, VOID, branch codes —
  * and neither are printed documents or messages from the server.
  *
- * Covered so far: top bar + navigation, Deliveries, Driver status, Lorries (not its history notes or
+ * Covered so far: top bar + navigation, Dashboard, Deliveries, Driver status, Lorries (not its history notes or
  * Excel export, which stay in English), and the components they use.
  */
 export type StaffLang = "en" | "zh";
@@ -22,12 +22,12 @@ const en = {
 
   // Top bar
   nav: {
+    dashboard: "Dashboard",
     deliveries: "Deliveries",
     drivers: "Driver status",
     outstanding: "Outstanding",
     lorries: "Lorries",
     tripForm: "Trip form",
-    driverView: "Driver view",
   },
   role: { admin: "admin", dispatcher: "dispatcher", driver: "driver" } as Record<string, string>,
   signOut: "Sign out",
@@ -121,6 +121,11 @@ const en = {
   },
 
   // AutoCount sync age
+  // Office page untouched for 10 minutes (components/RealtimeRefresh.tsx)
+  live: {
+    paused: "Live updates paused · tap to refresh",
+  },
+
   sync: {
     synced: "AutoCount synced",
     ago: (min: number) => (min === 0 ? "AutoCount synced just now" : `AutoCount synced ${min} min ago`),
@@ -424,6 +429,38 @@ const en = {
     trailerDriverOff: " The driver on it now is taken off.",
     noBranch: "No branch",
   },
+
+  dashboard: {
+    hello: {
+      morning: (name: string) => `Good morning, ${name}`,
+      afternoon: (name: string) => `Good afternoon, ${name}`,
+      evening: (name: string) => `Good evening, ${name}`,
+    },
+    subtitle: "Here's what's happening with deliveries today.",
+    priorities: "Today's priorities",
+    tiles: {
+      pending: "Unassigned today",
+      assigned: "Assigned",
+      out_for_delivery: "Out for delivery",
+      delivered: "Delivered",
+      failed: "Failed (all dates)",
+      outstanding: "Outstanding",
+    },
+    view: "View",
+    calendar: "Delivery calendar",
+    prevMonth: "Previous month",
+    nextMonth: "Next month",
+    thisMonth: "This month",
+    monthSummary: (total: number, delivered: number) => `${total} DOs this month · ${delivered} delivered`,
+    pickDay: "Tap a day to see its DOs.",
+    noDos: "No DOs on this day.",
+    dosOn: (n: number) => `${n} DO${n === 1 ? "" : "s"}`,
+    noDriver: "No driver yet",
+    trip: (n: number) => `Trip ${n}`,
+    noItems: "No item lines",
+    open: "Open",
+    deliveredAt: (time: string) => `Delivered ${time}`,
+  },
 };
 
 export type StaffDict = typeof en;
@@ -432,12 +469,12 @@ const zh: StaffDict = {
   locale: "zh-CN",
 
   nav: {
+    dashboard: "仪表板",
     deliveries: "送货",
     drivers: "司机状态",
     outstanding: "待处理",
     lorries: "罗里",
     tripForm: "行程表",
-    driverView: "司机界面",
   },
   role: { admin: "管理员", dispatcher: "调度员", driver: "司机" },
   signOut: "登出",
@@ -525,6 +562,10 @@ const zh: StaffDict = {
     showingNewest: (n, total) => `显示最新 ${n} / ${total} 张 DO`,
     loadMore: (n) => `再加载 ${n} 张`,
     narrowDates: " · 缩小日期范围以查看更早的 DO",
+  },
+
+  live: {
+    paused: "实时更新已暂停 · 点击刷新",
   },
 
   sync: {
@@ -814,6 +855,38 @@ const zh: StaffDict = {
     trailerHelp: "所有分行共用，没有司机。任何分行都可以在“交给其他分行”中把 DO 分配给它。",
     trailerDriverOff: " 目前在车上的司机会被移除。",
     noBranch: "没有分行",
+  },
+
+  dashboard: {
+    hello: {
+      morning: (name) => `早上好，${name}`,
+      afternoon: (name) => `下午好，${name}`,
+      evening: (name) => `晚上好，${name}`,
+    },
+    subtitle: "这是今天的送货概况。",
+    priorities: "今日重点",
+    tiles: {
+      pending: "今日未分配",
+      assigned: "已分配",
+      out_for_delivery: "送货中",
+      delivered: "已送达",
+      failed: "送货失败（所有日期）",
+      outstanding: "待处理",
+    },
+    view: "查看",
+    calendar: "送货日历",
+    prevMonth: "上个月",
+    nextMonth: "下个月",
+    thisMonth: "本月",
+    monthSummary: (total, delivered) => `本月 ${total} 张 DO · 已送达 ${delivered}`,
+    pickDay: "点击日期查看当天的 DO。",
+    noDos: "这天没有 DO。",
+    dosOn: (n) => `${n} 张 DO`,
+    noDriver: "还没有司机",
+    trip: (n) => `第 ${n} 趟`,
+    noItems: "没有货品明细",
+    open: "打开",
+    deliveredAt: (time) => `${time} 送达`,
   },
 };
 

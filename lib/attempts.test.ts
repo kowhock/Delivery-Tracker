@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attemptEarns, attemptPoints } from "./attempts";
+import { attemptEarns, attemptPoints, failedAttempts } from "./attempts";
 import { withTripPoints } from "./commission";
 
 describe("attemptPoints", () => {
@@ -52,5 +52,21 @@ describe("attemptEarns", () => {
   it("still earns after the DO is cancelled (CN), unless its points were taken away on cancel", () => {
     expect(attemptEarns(true, false)).toBe(true);
     expect(attemptEarns(true, true)).toBe(false);
+  });
+});
+
+describe("failedAttempts when the read fails", () => {
+  // A query chain that ends in { data: null, error } (e.g. the database is busy: PGRST003 / 504).
+  const failing = () => {
+    const q: Record<string, unknown> = {};
+    for (const m of ["from", "select", "in", "gte", "lte"]) q[m] = () => q;
+    q.order = async () => ({ data: null, error: { message: "Timed out acquiring connection from connection pool." } });
+    return q as unknown as Parameters<typeof failedAttempts>[0];
+  };
+  it("returns none by default (staff pages, as before)", async () => {
+    expect(await failedAttempts(failing(), ["d1"], "2026-12-09", "2026-12-09")).toEqual([]);
+  });
+  it("throws with throwOnError, so the driver page can say it couldn't load instead of 0 points", async () => {
+    await expect(failedAttempts(failing(), ["d1"], "2026-12-09", "2026-12-09", { throwOnError: true })).rejects.toThrow(/connection pool/);
   });
 });

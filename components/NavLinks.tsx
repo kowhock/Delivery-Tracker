@@ -7,12 +7,12 @@ import type { StaffDict } from "@/lib/i18n-staff";
 import { useStaffT } from "./StaffLang";
 
 const LINKS: { href: string; label: keyof StaffDict["nav"]; adminOnly?: boolean }[] = [
+  { href: "/dashboard", label: "dashboard" },
   { href: "/deliveries", label: "deliveries" },
   { href: "/drivers", label: "drivers" },
   { href: "/outstanding", label: "outstanding" },
   { href: "/lorries", label: "lorries" },
   { href: "/trip-form", label: "tripForm" },
-  { href: "/driver", label: "driverView" },
 ];
 
 /** `outstanding`: DOs flagged and not cleared yet, shown as a badge on that tab. */
@@ -23,7 +23,6 @@ export function NavLinks({ role, outstanding = 0 }: { role: Role; outstanding?: 
   return (
     <nav className="-mx-1 flex flex-wrap gap-1 sm:flex-nowrap sm:overflow-x-auto">
       {links.map((l) => {
-        // Exact segment match so "/drivers" doesn't also light up "/driver".
         const active = pathname === l.href || pathname.startsWith(l.href + "/");
         // Outstanding: red while anything isn't cleared, green when all clear (ring = current page).
         const look =

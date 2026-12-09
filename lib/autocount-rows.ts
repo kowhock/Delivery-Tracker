@@ -65,6 +65,34 @@ export function phoneChanges(
   });
 }
 
+/**
+ * Would writing `next` change the saved DO? Unchanged DOs aren't written again: every write sends a live
+ * update that reloads every open Deliveries / Dashboard / Drivers / Lorries page. Numbers compare by value
+ * (12.5 = "12.50"); null = missing. Anything else that differs counts as a change, so when unsure it writes.
+ */
+export function sameValues(next: Record<string, unknown>, saved: Record<string, unknown> | undefined): boolean {
+  if (!saved) return false;
+  return Object.entries(next).every(([k, v]) => {
+    const a = v ?? null;
+    const b = saved[k] ?? null;
+    if (a === b) return true;
+    if (a === null || b === null) return false;
+    if (typeof a === "number" || typeof b === "number") return Number(a) === Number(b);
+    return false;
+  });
+}
+
+/**
+ * The full SO ↔ DO linking pass (all DOs, all SOs) is the safety net behind the per-run one, which only
+ * sees the DOs it saved (e.g. an SO un-linked from a DO). Due once a Malaysia day, in the evening (from
+ * 20:00) when the office is quiet. `lastDay`: the MY day it last ran ("YYYY-MM-DD"), null = not yet.
+ */
+export function fullLinkPassDue(lastDay: string | null, now: Date): boolean {
+  const my = new Date(now.getTime() + 8 * 3600e3);
+  const today = my.toISOString().slice(0, 10);
+  return lastDay !== today && my.getUTCHours() >= 20;
+}
+
 export type AcImportResult = {
   created: string[];
   updated: string[];

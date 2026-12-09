@@ -48,16 +48,26 @@ export function attemptEarns(doCancelled: boolean, lostOnCancel: boolean): boole
   return !doCancelled || !lostOnCancel;
 }
 
-/** Attempts by these drivers on DOs assigned to days `from`..`to` (YYYY-MM-DD, inclusive). */
-export async function failedAttempts(supabase: SupabaseClient, driverIds: string[], from: string, to: string): Promise<FailedAttempt[]> {
+/**
+ * Attempts by these drivers on DOs assigned to days `from`..`to` (YYYY-MM-DD, inclusive).
+ * `throwOnError`: throw if the read fails, instead of returning none (which would show too few points).
+ */
+export async function failedAttempts(
+  supabase: SupabaseClient,
+  driverIds: string[],
+  from: string,
+  to: string,
+  { throwOnError = false }: { throwOnError?: boolean } = {},
+): Promise<FailedAttempt[]> {
   if (!driverIds.length) return [];
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("delivery_attempts")
     .select("id, do_id, driver_id, lorry_id, delivery_date, trip_no, started_at, failed_at, failed_reason, points, lost_on_cancel, do:delivery_orders!inner(do_no, customer_name, address, map_address, points, points_manual, cancelled, branch)")
     .in("driver_id", driverIds)
     .gte("delivery_date", from)
     .lte("delivery_date", to)
     .order("failed_at");
+  if (error && throwOnError) throw new Error(`failed attempts: ${error.message}`);
   return (data ?? [])
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     .filter((a: any) => attemptEarns(a.do.cancelled, a.lost_on_cancel))

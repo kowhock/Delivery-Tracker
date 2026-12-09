@@ -19,6 +19,43 @@ describe("normalizePhone", () => {
   });
 });
 
+describe("foreign numbers", () => {
+  it.each([
+    ["+65 9123 4567", "6591234567"], // Singapore
+    ["65 9123 4567", "6591234567"], // 61–69 need no "+": Malaysian numbers never start like that
+    ["+62 812-3456-7890", "6281234567890"], // Indonesia
+    ["62812 3456 7890", "6281234567890"],
+    ["+66 81 234 5678", "66812345678"], // Thailand
+    ["+673 712 3456", "6737123456"], // Brunei
+    ["+86 138 1234 5678", "8613812345678"], // China
+    ["0086 138 1234 5678", "8613812345678"],
+    ["+852 9123 4567", "85291234567"], // Hong Kong
+    ["+1 (415) 555-0123", "14155550123"], // USA
+    ["Mr Wang +86 138 1234 5678", "8613812345678"],
+  ])("%s → %s", (raw, want) => {
+    expect(normalizePhone(raw)).toBe(want);
+  });
+  it("other country codes need the + (86-123456 could be a Bintulu landline)", () => {
+    expect(normalizePhone("86 138 1234 5678")).toBeNull();
+    expect(normalizePhone("138 1234 5678")).toBeNull();
+    expect(normalizePhone("+86 12")).toBeNull(); // too short
+  });
+  it("Malaysian numbers read the same as before, with or without +", () => {
+    expect(normalizePhone("+60 12-345 6789")).toBe("60123456789");
+    expect(normalizePhone("0060 12-345 6789")).toBe("60123456789");
+    expect(normalizePhone("+012-345 6789")).toBe("60123456789"); // stray +
+    expect(normalizePhone("+60 3-1234 5678")).toBe("60312345678");
+    expect(normalizePhone("+60 12")).toBeNull();
+  });
+  it("foreign numbers get WhatsApp; Malaysian landlines still don't", () => {
+    expect(isMobile("6591234567")).toBe(true);
+    expect(isMobile("8613812345678")).toBe(true);
+    expect(isMobile("60312345678")).toBe(false);
+    expect(firstMobile("03-1234 5678 / +65 9123 4567")).toBe("6591234567");
+    expect(splitPhones("012-3456789 / +86 138 1234 5678")).toEqual(["60123456789", "8613812345678"]);
+  });
+});
+
 describe("isMobile", () => {
   it("accepts 601x numbers and rejects landlines", () => {
     expect(isMobile("60123456789")).toBe(true);

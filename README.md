@@ -11,6 +11,7 @@ Built with Next.js, Supabase and Tailwind.
 
 | Page | Who | What it does |
 |---|---|---|
+| `/dashboard` | office | Today's counts, month calendar of DOs; tap a day for its DOs by status with customer, driver and items (read only) |
 | `/deliveries` | office | Board of DOs by status (today by default), assign drivers, updates live |
 | `/drivers` | office | Driver status: each driver's orders from date to date, split into trips; drag orders to plan trips. Opens on your own branch's drivers; switch branch with the dropdown |
 | `/lorries` | office | Each lorry's driver and what it's doing today; change driver (asks first if the lorry or driver is taken), book maintenance, history |
@@ -111,6 +112,9 @@ Test: mark a test DO delivered with your own mobile number as its contact phone.
 
 The office PC (on the same network as AutoCount) runs `scripts/autocount-sync.bat`, started by Windows Task Scheduler
 at startup. Every 5 minutes it copies new and changed DOs from AutoCount into Supabase, and logs to `autocount-sync.log`.
+Only DOs AutoCount actually changed are written (each write reloads every open office page), and SO ↔ DO
+linking runs only for the DOs just saved (`sync_autocount_links_for`). The full linking pass over every DO and
+SO runs once when the sync starts and once each evening from 20:00, as a safety net.
 The project is cloned to `C:\kh-delivery`, with its own `.env.local` (not in git, so copy it there by hand).
 
 **Getting new code onto the office PC.** Only needed when the sync changed (`scripts/autocount-sync.ts` or the `lib/` files it uses).

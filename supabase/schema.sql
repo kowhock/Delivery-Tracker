@@ -212,6 +212,8 @@ create index on public.delivery_orders (delivery_date, status);
 create index on public.delivery_orders (so_id);
 create index delivery_orders_branch_idx on public.delivery_orders (branch, delivery_date);
 create index delivery_orders_sales_branch_idx on public.delivery_orders (sales_branch, delivery_date);
+-- Lists filter "branch = X or helper_branch = X": Postgres can only use indexes for an OR when every column has one.
+create index delivery_orders_helper_branch_idx on public.delivery_orders (helper_branch, delivery_date);
 create index delivery_orders_delivered_idx on public.delivery_orders (driver_id, delivered_at) where status = 'delivered';
 create index delivery_orders_is_oc_idx on public.delivery_orders (delivery_date) where is_oc;
 create index delivery_orders_trip_idx on public.delivery_orders (driver_id, delivery_date, trip_no, trip_seq);
@@ -401,6 +403,51 @@ language sql security invoker set search_path = '' as $$
       ) then 'fulfilled'::public.so_status else 'open'::public.so_status end as status
     from public.sales_orders s
     where s.status <> 'cancelled'
+  )
+  update public.sales_orders s set status = st.status
+  from st
+  where s.id = st.id and s.status <> st.status;
+$$;
+
+-- The same, only for these DOs and their SOs: what one sync run saved. The full one above went through
+-- every DO and SO ever imported after every save (slower every day; 2026-12-09 504s); the sync now runs
+-- that only as a nightly safety net (scripts/autocount-sync.ts, lib/autocount-rows.ts fullLinkPassDue).
+create or replace function public.sync_autocount_links_for(p_do_ids uuid[]) returns void
+language sql security invoker set search_path = '' as $$
+  update public.do_sales_orders l set so_id = s.id
+  from public.sales_orders s
+  where l.do_id = any(p_do_ids) and upper(s.so_no) = upper(l.so_no) and l.so_id is distinct from s.id;
+
+  with agg as (
+    select l.do_id,
+      (array_agg(s.id order by s.so_no) filter (where s.id is not null))[1] as so_id,
+      string_agg(distinct nullif(trim(s.remarks), ''), ' / ') as remarks,
+      (array_agg(nullif(trim(s.phone), '') order by s.so_no) filter (where nullif(trim(s.phone), '') is not null))[1] as phone
+    from public.do_sales_orders l
+    left join public.sales_orders s on s.id = l.so_id
+    where l.do_id = any(p_do_ids)
+    group by l.do_id
+  )
+  update public.delivery_orders d set
+    so_id = agg.so_id,
+    remarks = agg.remarks,
+    contact_phone = coalesce(agg.phone, d.contact_phone)
+  from agg
+  where d.id = agg.do_id
+    and (d.so_id is distinct from agg.so_id
+      or d.remarks is distinct from agg.remarks
+      or d.contact_phone is distinct from coalesce(agg.phone, d.contact_phone));
+
+  with st as (
+    select s.id,
+      case when exists (
+        select 1 from public.do_sales_orders l
+        join public.delivery_orders d on d.id = l.do_id
+        where l.so_id = s.id and not d.cancelled
+      ) then 'fulfilled'::public.so_status else 'open'::public.so_status end as status
+    from public.sales_orders s
+    where s.status <> 'cancelled'
+      and s.id in (select l.so_id from public.do_sales_orders l where l.do_id = any(p_do_ids))
   )
   update public.sales_orders s set status = st.status
   from st

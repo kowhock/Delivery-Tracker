@@ -56,18 +56,37 @@ export function fmtQty(n: number): string {
   return Number(n).toLocaleString("en-MY", { maximumFractionDigits: 2 });
 }
 
-/** One number → WhatsApp format (60123456789), or null. Anything that isn't a digit (dashes, a name) is dropped. */
+const MY = /^60\d{8,10}$/;
+
+/**
+ * One number → WhatsApp format (country code + number, digits only: 60123456789), or null.
+ * Anything that isn't a digit (dashes, a name) is dropped.
+ * - Malaysian: "012-345 6789", "12-3456789", "+6012 3456789" → 60123456789.
+ * - Foreign, with "+" or "00" in front: any country. "+86 138 1234 5678" / "0086 …" → 8613812345678.
+ * - Foreign without "+": only codes 61–69 (Singapore 65, Indonesia 62, Thailand 66, Brunei 673…), which a
+ *   Malaysian number never starts with. Others need the "+": "86-123456" could be a Bintulu (086) landline.
+ */
 function toMsisdn(part: string): string | null {
-  let d = part.replace(/\D/g, "");
+  const s = part.replace(/[^\d+]/g, "");
+  let d = s.replace(/\D/g, "");
+  const intl = s.startsWith("+") || d.startsWith("00");
+  if (intl) {
+    if (d.startsWith("00")) d = d.slice(2);
+    if (d.startsWith("60")) return MY.test(d) ? d : null;
+    if (/^[1-9]\d{7,14}$/.test(d)) return d; // E.164: at most 15 digits
+    if (!d.startsWith("0")) return null;
+    // "+012-…": a Malaysian number with a stray "+"; read it as one below.
+  }
   if (d.startsWith("0")) d = "6" + d;
   else if (d.startsWith("1")) d = "60" + d;
-  return /^60\d{8,10}$/.test(d) ? d : null;
+  if (MY.test(d)) return d;
+  return /^6[1-9]\d{8,12}$/.test(d) ? d : null;
 }
 
 const PHONE_SEPARATORS = /[\/,;&]|\bor\b/i;
 
 /**
- * Turns messy Malaysian phone numbers into WhatsApp format (60123456789).
+ * Turns messy phone numbers into WhatsApp format (60123456789; foreign ones keep their country code, see toMsisdn).
  * "012-345 6789", "+6012 3456789", "12-3456789" → "60123456789".
  * If several numbers are listed ("012-3456789 / 03-12345678") the first is used.
  * Returns null when nothing usable is found.
@@ -97,9 +116,13 @@ export const firstMobile = (raw: string | null | undefined) => splitPhones(raw).
 /** "601120678939" → "…8939": tells the buttons of two numbers apart. */
 export const phoneTail = (n: string) => `…${n.slice(-4)}`;
 
-/** Mobile numbers (601x...) can receive WhatsApp; landlines (603...) cannot. */
+/**
+ * Can it get WhatsApp? Malaysian mobiles (601x…) yes, Malaysian landlines (603…) no. Foreign numbers: always
+ * yes, since a foreign mobile can't be told from a landline here; WhatsApp says so if one isn't on it.
+ */
 export function isMobile(normalized: string | null): boolean {
-  return !!normalized && /^601\d{8,9}$/.test(normalized);
+  if (!normalized) return false;
+  return normalized.startsWith("60") ? /^601\d{8,9}$/.test(normalized) : true;
 }
 
 /** The address to find on the map: the one the office typed in, else the delivery address. */

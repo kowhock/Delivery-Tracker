@@ -16,8 +16,8 @@
 import { createClient } from "@supabase/supabase-js";
 import { acBooks, fetchAcDeliveryOrders, fetchAcIcbDeliveryOrders, type AcBook, type AcSelectFilter } from "../lib/autocount-api";
 import { branchName } from "../lib/branches";
-import { importAcDeliveryOrders } from "../lib/autocount";
-import type { AcDeliveryOrder } from "../lib/autocount-rows";
+import { importAcDeliveryOrders, syncLinks } from "../lib/autocount";
+import { fullLinkPassDue, type AcDeliveryOrder, type AcImportResult } from "../lib/autocount-rows";
 import { mapsEnabled, updateDistances } from "../lib/geo";
 
 const EVERY_MIN = 5;
@@ -124,6 +124,20 @@ function pickBooks(): AcBook[] {
   return picked;
 }
 
+/**
+ * Each save links only the DOs it saved (lib/autocount.ts syncLinks). The full pass over every DO and SO
+ * catches what that can't see (an SO taken off a DO goes back to "open"): once at start, then nightly.
+ */
+let fullLinksDay: string | null = null;
+async function fullLinkPass() {
+  const t0 = Date.now();
+  const r: AcImportResult = { created: [], updated: [], warnings: [], errors: [] };
+  await syncLinks(supabase, r);
+  for (const m of r.errors) log(`ERROR full SO ↔ DO linking: ${m}`);
+  if (!r.errors.length) log(`Full SO ↔ DO linking done in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+  fullLinksDay = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+}
+
 async function main() {
   log("Signing in to Supabase…");
   await signIn();
@@ -166,6 +180,9 @@ async function main() {
     log(last ? `${bookName(book)}: catching up from ${timeMY(last)}` : `${bookName(book)}: first run, reading the last ${FIRST_RUN_HOURS} hours`);
   }
 
+  await ensureSignedIn();
+  await fullLinkPass();
+
   for (;;) {
     const startedAt = new Date();
     const done: string[] = [];
@@ -194,6 +211,8 @@ async function main() {
       const { error } = await supabase.from("sync_status").upsert(status);
       if (error) log(`warning could not save sync time: ${error.message}`);
     }
+
+    if (fullLinkPassDue(fullLinksDay, new Date())) await fullLinkPass();
 
     // wait until 5 minutes after this run started (not 5 minutes after it finished)
     const wait = Math.max(10e3, EVERY_MIN * 60e3 - (Date.now() - startedAt.getTime()));
