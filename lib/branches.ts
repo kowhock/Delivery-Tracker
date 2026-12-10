@@ -232,6 +232,9 @@ export const deliveredOrSoldBy = (branches: string | string[]) => {
   return `branch.in.(${list}),sales_branch.in.(${list}),helper_branch.in.(${list})`;
 };
 
+/** PostgREST filter for "a lorry of one of these branches, or borrowed to one" (not the trailers every branch shares). */
+export const ownOrBorrowedBy = (branches: string[]) => `branch.in.(${branches.join(",")}),borrow_branch.in.(${branches.join(",")})`;
+
 /**
  * Drivers a DO's branch can pick: that branch's own (and the helping branch's, when handed
  * over). Everyone when neither has drivers set up yet, or the DO has no branch.

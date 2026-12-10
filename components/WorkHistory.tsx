@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
+import { deliveredOrSoldBy, lockedBranches, ownOrBorrowedBy } from "@/lib/branches";
 import { addDays, fmtTime } from "@/lib/format";
 import { getStaffT } from "@/lib/staff-lang";
 import { EVENT_LABEL } from "@/lib/types";
@@ -11,8 +12,11 @@ import { NavLink } from "@/components/PendingNav";
  * so the rest of the dashboard doesn't wait for it.
  *
  * Kept small: the people who did something (tap to see only theirs) and the latest SHOWN actions; the rest
- * open in place. Events without a person came from the AutoCount sync. Branch admins see only their
- * branches' rows (the tables' RLS). Not recorded yet: Outstanding notes, account changes, points / commission.
+ * open in place. Events without a person came from the AutoCount sync. Not recorded yet: Outstanding notes,
+ * account changes, points / commission.
+ *
+ * An admin with branches sees only theirs (lockedBranches): DOs they deliver, sold or help deliver, and lorries
+ * they own or borrow. Filtered here because the tables' RLS only keeps franchise users to their branches.
  */
 
 const CAP = 500; // newest rows per table loaded for one day; a normal day is a few hundred
@@ -40,27 +44,37 @@ type Row = { key: string; at: string; actorId: string | null; actor: string | nu
 
 /** `day`: YYYY-MM-DD (Malaysia). `who`: a profile id or "system", to show one person's. `query`: the dashboard's other link params, kept. */
 export async function WorkHistory({ day, who, query }: { day: string; who: string; query: Record<string, string> }) {
-  const { supabase } = await requireStaff();
+  const { supabase, profile } = await requireStaff();
+  if (profile.role !== "admin") return null;
   const { t } = await getStaffT();
   const T = t.history;
 
   const from = `${day}T00:00:00+08:00`;
   const to = `${addDays(day, 1)}T00:00:00+08:00`;
+  // !inner: an event whose DO / lorry isn't the admin's branches' is left out, not just shown without its number.
+  const locked = lockedBranches(profile);
+  const inner = locked ? "!inner" : "";
+  let doQ = supabase
+    .from("status_events")
+    .select(`id, status, note, created_at, actor_id, actor:profiles!status_events_actor_id_fkey(full_name), delivery:delivery_orders${inner}(do_no)`)
+    .gte("created_at", from)
+    .lt("created_at", to);
+  let lorryQ = supabase
+    .from("lorry_events")
+    .select(`id, note, created_at, actor_id, actor:profiles!lorry_events_actor_id_fkey(full_name), lorry:lorries${inner}(lorry_no)`)
+    .gte("created_at", from)
+    .lt("created_at", to);
+  if (locked) {
+    doQ = doQ.or(deliveredOrSoldBy(locked), { referencedTable: "delivery" });
+    lorryQ = lorryQ.or(ownOrBorrowedBy(locked), { referencedTable: "lorry" });
+  }
   const [doRes, lorryRes] = await Promise.all([
-    supabase
-      .from("status_events")
-      .select("id, status, note, created_at, actor_id, actor:profiles!status_events_actor_id_fkey(full_name), delivery:delivery_orders(do_no)")
-      .gte("created_at", from)
-      .lt("created_at", to)
+    doQ
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(CAP)
       .overrideTypes<DoEvent[], { merge: false }>(),
-    supabase
-      .from("lorry_events")
-      .select("id, note, created_at, actor_id, actor:profiles!lorry_events_actor_id_fkey(full_name), lorry:lorries(lorry_no)")
-      .gte("created_at", from)
-      .lt("created_at", to)
+    lorryQ
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(CAP)

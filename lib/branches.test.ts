@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FRANCHISE_BRANCHES, isFranchise, branchFromDoNo, branchFromLocation, branchName, storeAddress, branchToSave, canPlan, deliveredOrSoldBy, driverSeesPoints, driversForBranch, hidesPoints, lockedBranches, pageBranch, pickBranch, userBranches } from "./branches";
+import { FRANCHISE_BRANCHES, isFranchise, branchFromDoNo, branchFromLocation, branchName, storeAddress, branchToSave, canPlan, deliveredOrSoldBy, driverSeesPoints, driversForBranch, hidesPoints, lockedBranches, ownOrBorrowedBy, pageBranch, pickBranch, userBranches } from "./branches";
 import { splitDocNos } from "./autocount-rows";
 
 describe("branchFromDoNo", () => {
@@ -128,6 +128,10 @@ describe("who sees and plans what", () => {
   it("deliveredOrSoldBy builds the PostgREST filter", () => {
     expect(deliveredOrSoldBy("GP")).toBe("branch.in.(GP),sales_branch.in.(GP),helper_branch.in.(GP)");
     expect(deliveredOrSoldBy(["KS", "MS"])).toBe("branch.in.(KS,MS),sales_branch.in.(KS,MS),helper_branch.in.(KS,MS)");
+  });
+
+  it("ownOrBorrowedBy builds the PostgREST filter", () => {
+    expect(ownOrBorrowedBy(["KS", "MS"])).toBe("branch.in.(KS,MS),borrow_branch.in.(KS,MS)");
   });
 
   it("branchName falls back to the code", () => {
