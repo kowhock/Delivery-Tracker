@@ -430,6 +430,18 @@ const en = {
     noBranch: "No branch",
   },
 
+  // The dashboard's Activity section (admins): who did what on the calendar's day.
+  history: {
+    title: "Activity",
+    everyone: "Everyone",
+    system: "System (AutoCount sync)",
+    lorry: (no: string) => `Lorry ${no}`,
+    showAll: (n: number) => `Show all ${n}`,
+    none: "Nothing was recorded on this day.",
+    tooMany: (n: number) => `Showing the latest ${n} only.`,
+    notCovered: "Not recorded yet: Outstanding notes, account changes, points and commission.",
+  },
+
   dashboard: {
     hello: {
       morning: (name: string) => `Good morning, ${name}`,
@@ -437,9 +449,11 @@ const en = {
       evening: (name: string) => `Good evening, ${name}`,
     },
     subtitle: "Here's what's happening with deliveries today.",
-    priorities: "Today's priorities",
+    priorities: { today: "Today's priorities", week: "This week's priorities", month: "This month's priorities" },
+    // The tiles' period switch (DOs by delivery date). Failed and Outstanding always count every date.
+    ranges: { today: "Today", week: "This week", month: "This month" },
     tiles: {
-      pending: "Unassigned today",
+      pending: "Unassigned",
       assigned: "Assigned",
       out_for_delivery: "Out for delivery",
       delivered: "Delivered",
@@ -447,12 +461,26 @@ const en = {
       outstanding: "Outstanding",
     },
     view: "View",
+    // Under each tile's number, and the small line at its foot.
+    hints: {
+      pending: "Need a driver",
+      assigned: "Driver set, not left yet",
+      out_for_delivery: "On the road now",
+      delivered: (total: number, range: "today" | "week" | "month") =>
+        `of ${total} DOs ${{ today: "today", week: "this week", month: "this month" }[range]}`,
+      failed: "Need a new delivery date",
+      outstanding: "Items still owed to customers",
+    },
+    asOf: (period: string, dates: string) => `${period} · ${dates}`,
+    allDates: "All dates",
     calendar: "Delivery calendar",
     prevMonth: "Previous month",
     nextMonth: "Next month",
     thisMonth: "This month",
     monthSummary: (total: number, delivered: number) => `${total} DOs this month · ${delivered} delivered`,
     pickDay: "Tap a day to see its DOs.",
+    // Short status names on the calendar's day boxes (they must fit a narrow box).
+    short: { pending: "Unassigned", assigned: "Assigned", out_for_delivery: "On road", delivered: "Delivered", failed: "Failed" } as Record<DoStatus, string>,
     noDos: "No DOs on this day.",
     dosOn: (n: number) => `${n} DO${n === 1 ? "" : "s"}`,
     noDriver: "No driver yet",
@@ -857,6 +885,17 @@ const zh: StaffDict = {
     noBranch: "没有分行",
   },
 
+  history: {
+    title: "操作记录",
+    everyone: "所有人",
+    system: "系统（AutoCount 同步）",
+    lorry: (no) => `罗里 ${no}`,
+    showAll: (n) => `显示全部 ${n} 条`,
+    none: "这天没有任何记录。",
+    tooMany: (n) => `只显示最新的 ${n} 条。`,
+    notCovered: "尚未记录：待处理备注、账户变更、积分和佣金。",
+  },
+
   dashboard: {
     hello: {
       morning: (name) => `早上好，${name}`,
@@ -864,9 +903,10 @@ const zh: StaffDict = {
       evening: (name) => `晚上好，${name}`,
     },
     subtitle: "这是今天的送货概况。",
-    priorities: "今日重点",
+    priorities: { today: "今日重点", week: "本周重点", month: "本月重点" },
+    ranges: { today: "今天", week: "本周", month: "本月" },
     tiles: {
-      pending: "今日未分配",
+      pending: "未分配",
       assigned: "已分配",
       out_for_delivery: "送货中",
       delivered: "已送达",
@@ -874,12 +914,23 @@ const zh: StaffDict = {
       outstanding: "待处理",
     },
     view: "查看",
+    hints: {
+      pending: "需要安排司机",
+      assigned: "已有司机，尚未出发",
+      out_for_delivery: "正在路上",
+      delivered: (total, range) => `${{ today: "今日", week: "本周", month: "本月" }[range]}共 ${total} 张 DO`,
+      failed: "需要重新安排日期",
+      outstanding: "仍欠客户的货品",
+    },
+    asOf: (period, dates) => `${period} · ${dates}`,
+    allDates: "所有日期",
     calendar: "送货日历",
     prevMonth: "上个月",
     nextMonth: "下个月",
     thisMonth: "本月",
     monthSummary: (total, delivered) => `本月 ${total} 张 DO · 已送达 ${delivered}`,
     pickDay: "点击日期查看当天的 DO。",
+    short: { pending: "未分配", assigned: "已分配", out_for_delivery: "送货中", delivered: "已送达", failed: "失败" },
     noDos: "这天没有 DO。",
     dosOn: (n) => `${n} 张 DO`,
     noDriver: "还没有司机",

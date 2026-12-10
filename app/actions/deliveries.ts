@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { requireStaff } from "@/lib/auth";
-import { canEditItemNote, cleanItemNote } from "@/lib/item-note";
+import { canEditItemNote, cleanItemNote, itemNoteEvent } from "@/lib/item-note";
 import { OUTSOURCE_TRAILER, isOutsourceCompany } from "@/lib/trailer";
 import { driverLabel, fmtDate, todayMY } from "@/lib/format";
 import { mapsEnabled, updateDistances } from "@/lib/geo";
@@ -809,7 +809,7 @@ export async function saveItemNote(doId: string, text: string): Promise<FormStat
     if (note === d.item_note) return undefined;
     const { error } = await supabase.from("delivery_orders").update({ item_note: note }).eq("id", doId);
     if (error) return { error: error.message };
-    await supabase.from("status_events").insert({ do_id: doId, status: d.status, note: `${d.do_no} remarks ${note ? "typed" : "cleared"}` });
+    await supabase.from("status_events").insert({ do_id: doId, status: "remarks", note: itemNoteEvent(d.do_no, d.item_note, note) });
   } catch (e) {
     unstable_rethrow(e);
     return { error: e instanceof Error ? e.message : "Could not save." };

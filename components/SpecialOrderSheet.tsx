@@ -10,11 +10,7 @@ import type { DoItem } from "@/lib/types";
 
 // Company details as on the printed Delivery Order. Check against the real letterhead before going live.
 const COMPANY = {
-  nameZh: "高福五金建築材料（馬）有限公司",
-  name: "KOW HOCK BUILDING MATERIALS (M) SDN. BHD.",
-  regNo: "200601014081 (733832-T)",
-  tin: "Tin Number: C 12109794030   MSIC Code: 47520",
-  hq: "HQ: No. 47, Jalan NB2 2/2, Taman Nusa Bestari 2, 81300 Skudai, Johor Bahru, Johor, Malaysia.",
+  name: "KOW HOCK GROUP",
   contact: "Tel: 07-556 9833, 558 9833, 558 2833   Email: kowhock9833@yahoo.com.sg",
 };
 
@@ -121,13 +117,9 @@ export function SpecialOrderSheet({ order, printedByName }: { order: SheetOrder;
         <header className="flex items-start gap-4">
           <div className="shrink-0 text-center">
             <img src="/kowhock-logo-full.png" alt="Kow Hock" className="h-[18mm] w-auto" />
-            <p className="mt-0.5 text-[7px] font-semibold">{COMPANY.regNo}</p>
           </div>
           <div className="min-w-0 pt-1">
-            <p className="text-[17px] font-bold leading-tight tracking-wider">{COMPANY.nameZh}</p>
-            <p className="text-[13px] font-bold leading-tight">{COMPANY.name}</p>
-            <p className="text-[7.5px] font-semibold">{COMPANY.tin}</p>
-            <p className="text-[7.5px]">{COMPANY.hq}</p>
+            <p className="text-[26px] font-bold leading-tight tracking-wider">{COMPANY.name}</p>
             <p className="text-[7.5px]">{COMPANY.contact}</p>
           </div>
         </header>
@@ -210,7 +202,6 @@ export function SpecialOrderSheet({ order, printedByName }: { order: SheetOrder;
           <footer className="mt-4 grid grid-cols-3 items-end gap-4 border-t border-black pt-3 text-[11px]">
             <div>
               <p className="font-semibold">E. &amp; O. E.</p>
-              <p className="font-semibold">for {COMPANY.name}</p>
               <div className="mt-14 border-t border-black pt-1 text-center font-semibold">Authorised Signature</div>
             </div>
             <div className="divide-y divide-black rounded-md border border-black">

@@ -80,6 +80,7 @@ create table public.lorry_events (
   created_at timestamptz not null default now()
 );
 create index lorry_events_lorry_idx on public.lorry_events (lorry_id, created_at);
+create index lorry_events_created_idx on public.lorry_events (created_at);
 
 create or replace function public.sync_lorry_no() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -255,6 +256,7 @@ create table public.status_events (
 );
 create index on public.status_events (so_id);
 create index on public.status_events (do_id);
+create index status_events_created_idx on public.status_events (created_at); -- work history: one day
 
 -- ---------- Outstanding DO work (CN / edit DO / DR …) ----------------
 -- Office notes for a DO that still needs fixing in AutoCount; cleared once done.

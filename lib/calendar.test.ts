@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countByDay, monthGrid, partOfDay, pickDay, pickMonth, shiftMonth } from "./calendar";
+import { countByDay, monthGrid, partOfDay, pickDay, pickMonth, pickRange, shiftMonth, sumCounts } from "./calendar";
 
 describe("dashboard calendar", () => {
   it("picks the month from the URL, else today's", () => {
@@ -47,5 +47,25 @@ describe("dashboard calendar", () => {
     expect(partOfDay(9)).toBe("morning");
     expect(partOfDay(12)).toBe("afternoon");
     expect(partOfDay(19)).toBe("evening");
+  });
+
+  it("picks the tiles' period: today, this week (Mon–Sun) or this month", () => {
+    expect(pickRange(undefined, "2026-12-09")).toEqual({ range: "today", from: "2026-12-09", to: "2026-12-09" });
+    expect(pickRange("junk", "2026-12-09").range).toBe("today");
+    expect(pickRange("week", "2026-12-09")).toEqual({ range: "week", from: "2026-12-07", to: "2026-12-13" });
+    expect(pickRange("week", "2026-12-31")).toEqual({ range: "week", from: "2026-12-28", to: "2027-01-03" });
+    expect(pickRange("month", "2027-02-10")).toEqual({ range: "month", from: "2027-02-01", to: "2027-02-28" });
+  });
+
+  it("adds up the days inside a period", () => {
+    const counts = countByDay([
+      { delivery_date: "2026-12-06", status: "delivered" },
+      { delivery_date: "2026-12-07", status: "delivered" },
+      { delivery_date: "2026-12-09", status: "pending" },
+      { delivery_date: "2026-12-09", status: "delivered" },
+      { delivery_date: "2026-12-14", status: "failed" },
+    ]);
+    expect(sumCounts(counts, "2026-12-07", "2026-12-13")).toEqual({ total: 3, delivered: 2, pending: 1 });
+    expect(sumCounts(counts, "2026-12-20", "2026-12-20")).toEqual({ total: 0 });
   });
 });

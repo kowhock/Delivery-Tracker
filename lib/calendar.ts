@@ -1,4 +1,6 @@
 import type { DoStatus } from "./types";
+import { monthRange } from "./date-range";
+import { weekRange } from "./format";
 
 /** Helpers for the dashboard's month calendar. Dates are YYYY-MM-DD, months YYYY-MM (Malaysia days). */
 
@@ -42,6 +44,16 @@ export function monthGrid(month: string): string[][] {
   return weeks;
 }
 
+export const RANGES = ["today", "week", "month"] as const;
+export type Range = (typeof RANGES)[number];
+
+/** The dashboard tiles' period from the URL (`range`), else today; with its first and last day. */
+export function pickRange(param: string | undefined, today: string): { range: Range; from: string; to: string } {
+  const range: Range = RANGES.includes(param as Range) ? (param as Range) : "today";
+  const [from, to] = range === "week" ? weekRange(today) : range === "month" ? monthRange(today) : [today, today];
+  return { range, from, to };
+}
+
 export type DayCounts = Partial<Record<DoStatus, number>> & { total: number };
 
 /** DOs per day and status: { "2026-12-09": { total: 5, assigned: 2, delivered: 3 } }. */
@@ -51,6 +63,16 @@ export function countByDay(rows: { delivery_date: string; status: DoStatus }[]):
     const c = (out[r.delivery_date] ??= { total: 0 });
     c[r.status] = (c[r.status] ?? 0) + 1;
     c.total++;
+  }
+  return out;
+}
+
+/** The counts of every day from `from` to `to` (YYYY-MM-DD) added together. */
+export function sumCounts(counts: Record<string, DayCounts>, from: string, to: string): DayCounts {
+  const out: DayCounts = { total: 0 };
+  for (const [d, c] of Object.entries(counts)) {
+    if (d < from || d > to) continue;
+    for (const [k, n] of Object.entries(c) as [keyof DayCounts, number][]) out[k] = (out[k] ?? 0) + n;
   }
   return out;
 }

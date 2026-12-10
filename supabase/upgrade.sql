@@ -271,3 +271,10 @@ language sql security invoker set search_path = '' as $$
   from st
   where s.id = st.id and s.status <> st.status;
 $$;
+
+-- 2026-12-09: Work history page (/history, admins): every DO / lorry action on one Malaysia day. Without an
+-- index on created_at, finding one day's events reads the whole status_events table each time. Plain
+-- "create index" (no CONCURRENTLY: the SQL Editor runs in a transaction); status_events is only written in
+-- small bursts, so the short write pause while it builds is harmless. No data changes.
+create index if not exists status_events_created_idx on public.status_events (created_at);
+create index if not exists lorry_events_created_idx on public.lorry_events (created_at);

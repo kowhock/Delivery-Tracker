@@ -24,6 +24,16 @@ export function cleanItemNote(text: string | null | undefined): string | null {
   return note;
 }
 
+/**
+ * The history line for a remarks change (status_events.note, shown on the Work history page), with the
+ * text itself so admins can see what was written: "M-DO-1 remarks: 2 bags short / call first (was: …)".
+ */
+export function itemNoteEvent(doNo: string, before: string | null, after: string | null): string {
+  const flat = (n: string) => n.split("\n").join(" / ");
+  const was = before ? ` (was: ${flat(before)})` : "";
+  return after ? `${doNo} remarks: ${flat(after)}${was}` : `${doNo} remarks cleared${was}`;
+}
+
 /** The saved remarks, one per line. */
 export const itemNoteLines = (note: string | null | undefined) => (note ?? "").split("\n").filter((l) => l.trim());
 

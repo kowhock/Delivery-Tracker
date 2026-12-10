@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ITEM_NOTE_MAX, canEditItemNote, cleanItemNote, isIcbDo, itemNoteLines } from "./item-note";
+import { ITEM_NOTE_MAX, canEditItemNote, cleanItemNote, isIcbDo, itemNoteEvent, itemNoteLines } from "./item-note";
 
 describe("isIcbDo", () => {
   it("is true only for M- invoices", () => {
@@ -62,5 +62,13 @@ describe("canEditItemNote", () => {
     expect(canEditItemNote({ ...job, do_no: "SDO-000123" }, pt)).toBe(true);
     expect(canEditItemNote(job, { role: "driver", branch: "PT" })).toBe(false);
     expect(canEditItemNote({ ...job, cancelled: true }, admin)).toBe(false);
+  });
+});
+
+describe("remarks in the work history", () => {
+  it("records what was typed, and what it replaced", () => {
+    expect(itemNoteEvent("M-DO-1", null, "2 bags short\ncall first")).toBe("M-DO-1 remarks: 2 bags short / call first");
+    expect(itemNoteEvent("M-DO-1", "call first", "call after 3pm")).toBe("M-DO-1 remarks: call after 3pm (was: call first)");
+    expect(itemNoteEvent("M-DO-1", "a\nb", null)).toBe("M-DO-1 remarks cleared (was: a / b)");
   });
 });

@@ -141,6 +141,7 @@ export const EVENT_LABEL: Record<string, string> = {
   linked: "Linked to AutoCount DO",
   printed: "Special order printed",
   voided: "Voided",
+  remarks: "Remarks",
   ...DO_STATUS_LABEL,
 };
 

@@ -11,7 +11,7 @@ Built with Next.js, Supabase and Tailwind.
 
 | Page | Who | What it does |
 |---|---|---|
-| `/dashboard` | office | Today's counts, month calendar of DOs; tap a day for its DOs by status with customer, driver and items (read only) |
+| `/dashboard` | office | Counts for today / this week / this month, month calendar of DOs; tap a day for its DOs by status with customer, driver and items. Admins also get **Activity**: every DO action (`status_events`) and lorry action (`lorry_events`) on that day (today until one is tapped), newest first, with who did it — filter by person; actions with no person are the AutoCount sync. Outstanding notes, account changes and points / commission aren't recorded yet (read only) |
 | `/deliveries` | office | Board of DOs by status (today by default), assign drivers, updates live |
 | `/drivers` | office | Driver status: each driver's orders from date to date, split into trips; drag orders to plan trips. Opens on your own branch's drivers; switch branch with the dropdown |
 | `/lorries` | office | Each lorry's driver and what it's doing today; change driver (asks first if the lorry or driver is taken), book maintenance, history |

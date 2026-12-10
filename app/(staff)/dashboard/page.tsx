@@ -1,18 +1,20 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { requireStaff } from "@/lib/auth";
 import { BRANCHES, RETIRED_DO_PREFIXES, deliveredOrSoldBy, lockedBranches, pageBranch, userBranches } from "@/lib/branches";
-import { countByDay, monthGrid, partOfDay, pickDay, pickMonth, shiftMonth, type DayCounts } from "@/lib/calendar";
+import { RANGES, countByDay, monthGrid, partOfDay, pickDay, pickMonth, pickRange, shiftMonth, sumCounts } from "@/lib/calendar";
 import { dayLabel, driverLabel, fmtQty, mapAddress, todayMY } from "@/lib/format";
 import { getStaffT } from "@/lib/staff-lang";
 import { TIME_SLOTS, type DoStatus, type TimeSlot } from "@/lib/types";
 import { DoBadge } from "@/components/StatusBadge";
 import { LiveClock } from "@/components/LiveClock";
 import { RealtimeRefresh } from "@/components/RealtimeRefresh";
+import { WorkHistory } from "@/components/WorkHistory";
 import { NavLink, NavSelect, PendingNav, PendingSpinner } from "@/components/PendingNav";
-import { CalendarIcon } from "@/components/Icons";
+import { CalendarIcon, CheckCircleIcon, ClipboardIcon, InboxIcon, TruckIcon, UserCheckIcon, XCircleIcon } from "@/components/Icons";
 
 /**
- * Staff home: today's counts, and a month calendar of DOs by delivery date. Tapping a day lists its DOs
+ * Staff home: counts for today / this week / this month (`range`), and a month calendar of DOs by delivery date. Tapping a day (not before) lists its DOs
  * (customer, driver, items) grouped by status. Read only.
  *
  * Shows the same DOs as the Deliveries page's default view: not cancelled, not O/C or supplier delivery
@@ -27,17 +29,32 @@ const DOT: Record<DoStatus, string> = {
   failed: "bg-rose-500",
 };
 
+// Calendar labels ("Delivered 12"): solid colours, same family as DOT, dark enough for white text.
+const PILL: Record<DoStatus, string> = {
+  pending: "bg-slate-500 text-white",
+  assigned: "bg-sky-600 text-white",
+  out_for_delivery: "bg-amber-500 text-amber-950",
+  delivered: "bg-emerald-600 text-white",
+  failed: "bg-rose-600 text-white",
+};
+
 // The order the day panel lists them in: what's planned / on the road first.
 const DAY_ORDER: DoStatus[] = ["assigned", "out_for_delivery", "delivered", "pending", "failed"];
 
+// Top cards: a tinted round badge with an icon, in the status colour.
 const TILE = {
-  pending: { icon: "bg-slate-500", bar: "bg-slate-400" },
-  assigned: { icon: "bg-sky-500", bar: "bg-sky-500" },
-  out_for_delivery: { icon: "bg-amber-500", bar: "bg-amber-500" },
-  delivered: { icon: "bg-emerald-500", bar: "bg-emerald-500" },
-  failed: { icon: "bg-rose-500", bar: "bg-rose-500" },
-  outstanding: { icon: "bg-violet-500", bar: "bg-violet-500" },
+  pending: { badge: "bg-slate-100 text-slate-600", Icon: InboxIcon },
+  assigned: { badge: "bg-sky-100 text-sky-700", Icon: UserCheckIcon },
+  out_for_delivery: { badge: "bg-amber-100 text-amber-700", Icon: TruckIcon },
+  delivered: { badge: "bg-emerald-100 text-emerald-700", Icon: CheckCircleIcon },
+  failed: { badge: "bg-rose-100 text-rose-700", Icon: XCircleIcon },
+  outstanding: { badge: "bg-violet-100 text-violet-700", Icon: ClipboardIcon },
 } as const;
+
+// The period switch: same look as the Deliveries page's date tabs.
+const TAB = "rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap";
+const TAB_ON = "bg-white text-slate-900 shadow-sm";
+const TAB_OFF = "text-slate-500 hover:text-slate-900";
 
 const ROWS = 1000; // PostgREST hands back at most this many rows per request
 
@@ -56,11 +73,14 @@ type DayDo = {
   do_items: { id: string; item_code: string; description: string | null; uom: string | null; qty: number }[];
 };
 
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ month?: string; day?: string; branch?: string }> }) {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ month?: string; day?: string; branch?: string; range?: string; who?: string }> }) {
   const sp = await searchParams;
   const today = todayMY();
   const month = pickMonth(sp.month, today);
-  const day = pickDay(sp.day, month) ?? (today.startsWith(month + "-") ? today : null);
+  // Only a tapped day loads its DOs (with items): opening the dashboard doesn't, to keep it quick.
+  const day = pickDay(sp.day, month);
+  // The first four tiles count DOs delivered (by delivery date) in this period.
+  const { range, from: rangeFrom, to: rangeTo } = pickRange(sp.range, today);
 
   const { supabase, profile } = await requireStaff();
   const { t } = await getStaffT();
@@ -106,8 +126,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   if (branch) outstandingQ = outstandingQ.or(`branch.eq.${branch},helper_branch.eq.${branch}`, { referencedTable: "delivery" });
 
   const [gridRows, { count: failedCount }, { count: outstanding }, dayRes] = await Promise.all([
-    // The grid, stretched to take in today (for the tiles) when another month is on screen.
-    datesAndStatuses(gridFrom < today ? gridFrom : today, gridTo > today ? gridTo : today),
+    // The grid, stretched to take in the tiles' period when another month is on screen.
+    datesAndStatuses(gridFrom < rangeFrom ? gridFrom : rangeFrom, gridTo > rangeTo ? gridTo : rangeTo),
     scope(supabase.from("delivery_orders").select("id", { count: "exact", head: true })).eq("status", "failed"),
     outstandingQ,
     day
@@ -126,7 +146,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   if (dayRes.error) throw new Error(`Loading the day's DOs failed: ${dayRes.error.message}`);
 
   const counts = countByDay(gridRows);
-  const todayCounts: DayCounts = counts[today] ?? { total: 0 };
+  const rangeCounts = sumCounts(counts, rangeFrom, rangeTo);
   const monthRows = gridRows.filter((r) => r.delivery_date.startsWith(month + "-"));
   const monthDelivered = monthRows.filter((r) => r.status === "delivered").length;
 
@@ -140,10 +160,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       ),
   })).filter((g) => g.dos.length);
 
-  // Links keep the picked branch (when it isn't the user's default).
+  // Links keep the picked branch (when it isn't the user's default), and on this page the tiles' period.
   const keepBranch: Record<string, string> = sp.branch ? { branch: sp.branch } : {};
+  // `who`: the Activity section's person, kept while admins tap through days.
+  const keep: Record<string, string> = { ...keepBranch, ...(range !== "today" && { range }), ...(sp.who && { who: sp.who }) };
   const href = (params: Record<string, string | undefined>) => {
-    const qs = new URLSearchParams(Object.entries({ ...keepBranch, ...params }).filter((e): e is [string, string] => !!e[1]));
+    const qs = new URLSearchParams(Object.entries({ ...keep, ...params }).filter((e): e is [string, string] => !!e[1]));
     return `/dashboard${qs.size ? `?${qs}` : ""}`;
   };
   const deliveriesHref = (params: Record<string, string> = {}) => {
@@ -154,13 +176,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const hour = Number(new Date().toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Asia/Kuala_Lumpur" }));
   const name = (profile.full_name || "").split(" ")[0] || profile.full_name;
 
-  const tiles: { key: keyof typeof TILE; count: number; href: string }[] = [
-    { key: "pending", count: todayCounts.pending ?? 0, href: deliveriesHref() },
-    { key: "assigned", count: todayCounts.assigned ?? 0, href: deliveriesHref() },
-    { key: "out_for_delivery", count: todayCounts.out_for_delivery ?? 0, href: deliveriesHref() },
-    { key: "delivered", count: todayCounts.delivered ?? 0, href: deliveriesHref({ show: "delivered" }) },
-    { key: "failed", count: failedCount ?? 0, href: deliveriesHref({ show: "failed" }) },
-    { key: "outstanding", count: outstanding ?? 0, href: "/outstanding" },
+  const fmt = (d: string, year: boolean) =>
+    new Date(d + "T00:00:00Z").toLocaleDateString(t.locale, { day: "2-digit", month: "short", ...(year && { year: "numeric" }), timeZone: "UTC" });
+  const period = T.asOf(T.ranges[range], range === "today" ? fmt(today, true) : `${fmt(rangeFrom, false)} – ${fmt(rangeTo, true)}`);
+  // The Deliveries page opens on today by itself; other periods go as from / to.
+  const rangeParams: Record<string, string> = range === "today" ? {} : { from: rangeFrom, to: rangeTo };
+  const tiles: { key: keyof typeof TILE; count: number; href: string; hint: string; foot: string }[] = [
+    { key: "pending", count: rangeCounts.pending ?? 0, href: deliveriesHref(rangeParams), hint: T.hints.pending, foot: period },
+    { key: "assigned", count: rangeCounts.assigned ?? 0, href: deliveriesHref(rangeParams), hint: T.hints.assigned, foot: period },
+    { key: "out_for_delivery", count: rangeCounts.out_for_delivery ?? 0, href: deliveriesHref(rangeParams), hint: T.hints.out_for_delivery, foot: period },
+    { key: "delivered", count: rangeCounts.delivered ?? 0, href: deliveriesHref({ show: "delivered", ...rangeParams }), hint: T.hints.delivered(rangeCounts.total, range), foot: period },
+    { key: "failed", count: failedCount ?? 0, href: deliveriesHref({ show: "failed" }), hint: T.hints.failed, foot: T.allDates },
+    { key: "outstanding", count: outstanding ?? 0, href: "/outstanding", hint: T.hints.outstanding, foot: T.allDates },
   ];
 
   const monthName = new Date(month + "-01T00:00:00Z").toLocaleDateString(t.locale, { month: "long", year: "numeric", timeZone: "UTC" });
@@ -175,46 +202,76 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         {branch && <RealtimeRefresh table="delivery_orders" filter={`helper_branch=eq.${branch}`} />}
 
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{T.hello[partOfDay(hour)](name)}</h1>
-            <p className="mt-1 text-slate-500">{T.subtitle}</p>
+          <div className="flex items-center gap-3 sm:gap-4">
+            {/* The KH lorry mascot, beside the greeting (240px wide file, shown at 64–80px). */}
+            <img src="/kh-mascot.png" alt="" width={240} height={219} className="h-14 w-auto shrink-0 sm:h-[4.5rem]" />
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{T.hello[partOfDay(hour)](name)}</h1>
+              <p className="mt-1 text-slate-500">{T.subtitle}</p>
+            </div>
           </div>
           <LiveClock initial={new Date().toISOString()} locale={t.locale} />
         </div>
 
         <section className="card p-4 sm:p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-brand-700">{T.priorities}</h2>
-            {(!locked || locked.length > 1) && (
-              <NavSelect
-                aria-label={t.deliveries.branch}
-                value={branch || "all"}
-                options={[
-                  { value: "all", label: t.deliveries.allShort, href: href({ month: sp.month, day: sp.day, branch: "all" }) },
-                  ...BRANCHES.filter((b) => !locked || locked.includes(b.code)).map((b) => ({
-                    value: b.code,
-                    label: `${"short" in b ? b.short : b.name}${!locked && userBranches(profile.branch).includes(b.code) ? " ★" : ""}`,
-                    href: href({ month: sp.month, day: sp.day, branch: b.code }),
-                  })),
-                ]}
-                className="input w-auto px-2 py-1 text-xs"
-              />
-            )}
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-brand-700">{T.priorities[range]}</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <nav aria-label={T.priorities[range]} className="flex rounded-lg bg-slate-100 p-0.5">
+                {RANGES.map((r) => (
+                  <NavLink
+                    key={r}
+                    href={href({ month: sp.month, day: sp.day, range: r === "today" ? undefined : r })}
+                    scroll={false}
+                    aria-current={r === range ? "page" : undefined}
+                    className={`${TAB} ${r === range ? TAB_ON : TAB_OFF}`}
+                  >
+                    {T.ranges[r]}
+                  </NavLink>
+                ))}
+              </nav>
+              {(!locked || locked.length > 1) && (
+                <NavSelect
+                  aria-label={t.deliveries.branch}
+                  value={branch || "all"}
+                  options={[
+                    { value: "all", label: t.deliveries.allShort, href: href({ month: sp.month, day: sp.day, branch: "all" }) },
+                    ...BRANCHES.filter((b) => !locked || locked.includes(b.code)).map((b) => ({
+                      value: b.code,
+                      label: `${"short" in b ? b.short : b.name}${!locked && userBranches(profile.branch).includes(b.code) ? " ★" : ""}`,
+                      href: href({ month: sp.month, day: sp.day, branch: b.code }),
+                    })),
+                  ]}
+                  className="input w-auto px-2 py-1 text-xs"
+                />
+              )}
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {tiles.map((tile) => (
-              <Link
-                key={tile.key}
-                href={tile.href}
-                className="group relative flex flex-col items-center overflow-hidden rounded-xl border border-slate-200 bg-white px-3 pb-4 pt-4 text-center transition hover:border-slate-300 hover:shadow-sm"
-              >
-                <span className={`mb-2 size-3 rounded-full ${TILE[tile.key].icon}`} />
-                <span className="text-3xl font-semibold tabular-nums">{tile.count}</span>
-                <span className="mt-1 text-sm text-slate-600">{T.tiles[tile.key]}</span>
-                <span className="mt-2 text-xs font-medium text-brand-700 group-hover:underline">{T.view} →</span>
-                <span className={`absolute inset-x-0 bottom-0 h-1 ${TILE[tile.key].bar}`} />
-              </Link>
-            ))}
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {tiles.map((tile) => {
+              const { badge, Icon } = TILE[tile.key];
+              return (
+                <Link
+                  key={tile.key}
+                  href={tile.href}
+                  title={T.view}
+                  className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-slate-300 hover:shadow-md sm:p-5"
+                >
+                  <span className="flex items-start justify-between gap-3">
+                    <span className="text-sm text-slate-600">{T.tiles[tile.key]}</span>
+                    <span className={`grid size-10 shrink-0 place-items-center rounded-full ${badge}`}>
+                      <Icon className="size-5" />
+                    </span>
+                  </span>
+                  <span className="-mt-1 text-3xl font-bold tabular-nums tracking-tight text-slate-900">{tile.count}</span>
+                  <span className="mt-1 text-sm text-slate-500">{tile.hint}</span>
+                  <span className="mt-3 flex items-center justify-between text-xs font-medium uppercase tracking-wider text-slate-400">
+                    {tile.foot}
+                    <span className="text-brand-700 opacity-0 transition group-hover:opacity-100">→</span>
+                  </span>
+                </Link>
+              );
+            })}
           </div>
         </section>
 
@@ -245,11 +302,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               </div>
             </div>
 
-            <div className="mb-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
+            {/* What each colour means: the same labels as in the day boxes. */}
+            <div className="mb-3 flex flex-wrap gap-1.5">
               {DAY_ORDER.map((s) => (
-                <span key={s} className="flex items-center gap-1">
-                  <span className={`size-2 rounded-full ${DOT[s]}`} />
-                  {t.status[s]}
+                <span key={s} title={t.status[s]} className={`rounded-md px-2 py-1 text-xs font-medium ${PILL[s]}`}>
+                  {T.short[s]}
                 </span>
               ))}
             </div>
@@ -270,7 +327,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     href={href({ month: d.slice(0, 7), day: d })}
                     scroll={false}
                     aria-current={selected ? "date" : undefined}
-                    className={`flex min-h-16 flex-col rounded-lg border p-1 text-left transition sm:min-h-20 sm:p-1.5 ${
+                    className={`flex min-h-16 min-w-0 flex-col rounded-lg border p-1 text-left transition sm:min-h-24 sm:p-1.5 ${
                       selected ? "border-brand-600 bg-brand-50 ring-2 ring-brand-100" : "border-slate-200 hover:border-slate-300 hover:bg-slate-50"
                     } ${inMonth ? "" : "opacity-40"}`}
                   >
@@ -284,12 +341,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                       </span>
                       {c && <span className="hidden text-[10px] font-semibold text-slate-500 sm:inline">{c.total}</span>}
                     </span>
+                    {/* One coloured label per status: "Delivered 12" (phones: just the number, the box is too narrow). */}
                     {c && (
-                      <span className="mt-1 flex flex-wrap gap-x-1.5 gap-y-0.5">
+                      <span className="mt-1 flex flex-col gap-0.5">
                         {DAY_ORDER.filter((s) => c[s]).map((s) => (
-                          <span key={s} className="flex items-center gap-0.5 text-[10px] tabular-nums text-slate-600" title={`${t.status[s]}: ${c[s]}`}>
-                            <span className={`size-1.5 rounded-full ${DOT[s]}`} />
-                            <span className="hidden sm:inline">{c[s]}</span>
+                          <span
+                            key={s}
+                            title={`${t.status[s]}: ${c[s]}`}
+                            className={`flex items-center justify-between gap-1 rounded px-1 py-0.5 text-[10px] font-medium leading-tight tabular-nums sm:text-[11px] ${PILL[s]}`}
+                          >
+                            <span className="hidden truncate sm:inline">{T.short[s]}</span>
+                            <span className="shrink-0">{c[s]}</span>
                           </span>
                         ))}
                       </span>
@@ -364,6 +426,26 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             )}
           </section>
         </div>
+
+        {/* Admins: who did what on the calendar's day (today until one is tapped). Streams in after the rest. */}
+        {profile.role === "admin" && (
+          <section id="activity" className="card p-4 sm:p-5">
+            <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-brand-700">
+              <ClipboardIcon className="size-4" />
+              {t.history.title}
+              <span className="font-normal normal-case tracking-normal text-slate-500">
+                · {dayLabel(day ?? today, today, { today: t.today, tomorrow: t.day.tomorrow }, t.locale)}
+              </span>
+            </h2>
+            <Suspense fallback={<p className="py-6 text-center text-sm text-slate-400">…</p>}>
+              <WorkHistory
+                day={day ?? today}
+                who={sp.who ?? ""}
+                query={Object.fromEntries(Object.entries({ ...keep, month: sp.month, day: sp.day }).filter((e): e is [string, string] => !!e[1]))}
+              />
+            </Suspense>
+          </section>
+        )}
       </div>
     </PendingNav>
   );
