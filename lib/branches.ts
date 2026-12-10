@@ -80,14 +80,16 @@ export const BRANCHES = [
   },
   // Franchises, each with its own account book. DO numbers: GLGDO-2611/0001, WCDO2504/0001 (no dash).
   // Their books' Sales Locations (GLGB, MG) aren't needed: a book's own DOs all belong to its branch.
-  // TODO: store addresses — until set, their distance / points are keyed in by hand (see LORRY_ONLY_BRANCHES).
   {
     code: "GLG", name: "GLG", accountBook: "AED_GLGBM", doPrefixes: ["GLGDO"], icbPrefix: null, soPrefix: null, locations: [],
-    store: null, pin: null, franchise: true,
+    // TODO: pin — Google doesn't know Lot 267 and uses a petrol station on Jalan Kapar (Batu 2 1/2) instead.
+    store: "Lot 267, Batu 2, Jalan Kapar, 41400 Klang, Selangor",
+    pin: null, franchise: true,
   },
   {
     code: "WC", name: "Wei Chong", accountBook: "AED_WCHM", doPrefixes: ["WCDO"], icbPrefix: null, soPrefix: null, locations: [],
-    store: null, pin: null, franchise: true,
+    store: "85, Jalan Ismail, 86800 Mersing, Johor",
+    pin: null, franchise: true,
   },
 ] as const;
 
@@ -99,13 +101,9 @@ export const FRANCHISE_BRANCHES: readonly string[] = BRANCHES.filter((b) => "fra
  */
 export const isFranchise = (code: string | null | undefined) => !!code && FRANCHISE_BRANCHES.includes(code);
 
-/**
- * Branches that run lorries: every branch with a store, plus any store-less ones listed here (with no
- * store, their delivery distance / points stay keyed in by hand): the franchises, until their addresses are in.
- */
-const LORRY_ONLY_BRANCHES: readonly string[] = ["GLG", "WC"];
+/** Branches that run lorries: every branch with a store. */
 export const hasLorries = (code: string | null | undefined) =>
-  (BRANCHES as readonly { code: string; store: string | null }[]).some((b) => b.code === code && (!!b.store || LORRY_ONLY_BRANCHES.includes(b.code)));
+  (BRANCHES as readonly { code: string; store: string | null }[]).some((b) => b.code === code && !!b.store);
 export const LORRY_BRANCHES = BRANCHES.filter((b) => hasLorries(b.code));
 
 /** The letters a document number starts with: "GPD-00044524" → "GPD", "WCDO2504/0001" → "WCDO", "M-PT-…" → "M". */

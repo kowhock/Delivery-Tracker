@@ -155,11 +155,12 @@ describe("franchise branches", () => {
     expect(branchFromDoNo("SDO-000123")).toBeNull();
     expect(branchFromDoNo("WC")).toBeNull();
   });
-  it("are listed as franchises and run lorries (points by hand until a store is set)", () => {
+  it("are listed as franchises and run lorries from their own stores", () => {
     expect(FRANCHISE_BRANCHES).toEqual(["GLG", "WC"]);
     expect(hasLorries("GLG")).toBe(true);
     expect(hasLorries("WC")).toBe(true);
-    expect(storeAddress("WC")).toBeNull();
+    expect(storeAddress("GLG")).toContain("41400 Klang");
+    expect(storeAddress("WC")).toContain("86800 Mersing");
     expect(branchName("WC")).toBe("Wei Chong");
   });
 });
