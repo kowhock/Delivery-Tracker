@@ -88,10 +88,10 @@ export function PointsEditor({ job, extraStop = false, canEdit = true, onEditing
               if (e.key === "Escape") setEditing(false);
             }}
             placeholder={P.mapPh}
-            className="input w-56 px-2 py-1 text-xs"
+            className="input min-w-0 max-w-56 flex-1 px-2 py-1 text-xs"
             aria-label={P.mapAria}
           />
-          <button disabled={pending || !address.trim()} onClick={() => find(address)} className="btn-secondary px-2 py-1 text-xs">
+          <button disabled={pending || !address.trim()} onClick={() => find(address)} className="btn-secondary shrink-0 px-2 py-1 text-xs">
             {P.find}
           </button>
         </div>

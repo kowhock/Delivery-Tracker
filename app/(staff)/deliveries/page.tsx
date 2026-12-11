@@ -3,7 +3,8 @@ import { requireStaff } from "@/lib/auth";
 import { canEditPoints } from "@/lib/access";
 import { driverLabel, fmtDate, fmtDateTime, fmtTime, mapAddress, todayMY, weekRange } from "@/lib/format";
 import { withStartedAt } from "@/lib/delivery-times";
-import { BRANCHES, RETIRED_DO_PREFIXES, branchName, canPlan, isFranchise, deliveredOrSoldBy, driversForBranch, lockedBranches, pageBranch, userBranches } from "@/lib/branches";
+import { pointsOffBranches } from "@/lib/geo";
+import { BRANCHES, RETIRED_DO_PREFIXES, branchName, canPlan, isFranchise, deliveredOrSoldBy, driversForBranch, hidesPoints, lockedBranches, pageBranch, userBranches } from "@/lib/branches";
 import { DO_STATUSES, TIME_SLOTS, lorryLabel, type DeliveryOrder, type DoStatus, type Lorry, type Outstanding, type Profile } from "@/lib/types";
 import { getStaffT } from "@/lib/staff-lang";
 import { AssignDriver } from "@/components/AssignDriver";
@@ -20,6 +21,7 @@ import { LinkSpecialDo } from "@/components/LinkSpecialDo";
 import { SPECIAL_REASONS, canEditSpecial, canPrintSpecial, isGoodsReason, isSpecialReason } from "@/lib/special";
 import { NavForm, NavLink, NavSelect, PendingDim, PendingNav, PendingSpinner } from "@/components/PendingNav";
 import { ItemNote } from "@/components/ItemNote";
+import { PointsEditor } from "@/components/PointsEditor";
 import { ColumnTabs } from "@/components/ColumnTabs";
 import { OVERDUE_DAYS, OWN_BOOK_BRANCHES, daysBetween, lateSince, overdueWindow } from "@/lib/overdue";
 import { OUTSOURCE_TRAILER } from "@/lib/trailer";
@@ -185,7 +187,8 @@ export default async function DeliveriesPage({
     canOverdue
       ? filtered(supabase.from("delivery_orders").select("id", { count: "exact", head: true }), ["pending"], false, overdueView ? "new" : "overdue")
       : Promise.resolve({ count: 0 });
-  const [perStatus, { data: driverRows }, { data: sync }, { count: failedCount }, { data: trailerRows }, { count: otherCount }] = await Promise.all([
+  const editsPoints = canEditPoints(profile);
+  const [perStatus, { data: driverRows }, { data: sync }, { count: failedCount }, { data: trailerRows }, { count: otherCount }, pointsOff] = await Promise.all([
     Promise.all(statuses.map(jobsOf)),
     supabase.from("profiles").select("id, full_name, lorry_no, branch").eq("role", "driver").order("full_name"),
     supabase.from("sync_status").select("synced_at").eq("source", "autocount").maybeSingle(),
@@ -194,6 +197,8 @@ export default async function DeliveriesPage({
     // Trailers: shared by every branch, offered under "Assign other branch" → Trailer.
     supabase.from("lorries").select("id, lorry_no, plate_no").eq("is_trailer", true),
     otherUnassigned(),
+    // Only those who may change points get the points row on the cards.
+    editsPoints ? pointsOffBranches(supabase) : new Set<string>(),
   ]);
   const trailers = ((trailerRows ?? []) as Pick<Lorry, "id" | "lorry_no" | "plate_no">[])
     .sort((a, b) => a.lorry_no.localeCompare(b.lorry_no, undefined, { numeric: true }))
@@ -430,6 +435,9 @@ export default async function DeliveriesPage({
                     const mine = canPlan(profile.branch, j.branch, j.helper_branch);
                     const plannable = mine && PLANNABLE.includes(j.status) && !j.voided_at && !j.office_cancelled_at;
                     const who = { ...profile, id: user.id };
+                    // Points row: DOs our drivers deliver for this user's branches; not where the branch has points off (as on Driver status).
+                    const showPoints = editsPoints && mine && !j.cancelled && !j.voided_at && !j.office_cancelled_at && !j.is_oc && !j.supplier_delivery
+                      && !j.trailer_id && !j.outsource_trailer && !hidesPoints(j, pointsOff);
                     const late = j.status !== "delivered" && j.delivery_date < today;
                     const open = j.outstanding ?? [];
                     // "Mark cancelled" (AutoCount cancelled it, the sync missed it): the DO's own branch or an admin, before it's on the road.
@@ -485,6 +493,8 @@ export default async function DeliveriesPage({
                         {j.instructions && <p className="line-clamp-2 text-xs text-slate-500">📋 {j.instructions}</p>}
                         {/* The office's remarks on any DO (Add / Edit remarks). */}
                         <ItemNote key={j.item_note ?? ""} doId={j.id} note={j.item_note ?? null} canEdit={canEditItemNote(j, profile)} />
+                        {/* The DO's own points, same editor as Driver status (which also applies the extra-stop rule: it has the whole trip). */}
+                        {showPoints && <div><PointsEditor job={j} /></div>}
                         {!j.is_oc && (j.started_at || (j.status === "delivered" && j.delivered_at)) && (
                           <p className="text-xs font-medium text-slate-600">
                             ⏱ {j.started_at && T.out(fmtTime(j.started_at))}

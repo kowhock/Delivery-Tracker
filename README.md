@@ -189,7 +189,8 @@ What the IPS AutoCount API doesn't send (asked for; the app fills them in once i
   DO is deleted: only admins void it (kept, shown as VOID). The letterhead on the printed sheet: `COMPANY` in
   `components/SpecialOrderSheet.tsx`.
 - Who can change points: admins, plus dispatchers ticked **Edit points** on Deliveries → Admin access
-  (`lib/access.ts`, enforced in the database by `guard_points`). "Calculate missing points" stays open to all staff,
+  (`lib/access.ts`, enforced in the database by `guard_points`). They change them on Driver status, or on the
+  Deliveries card (⭐ below the remarks; their own branches' DOs). "Calculate missing points" stays open to all staff,
   and anyone who can make / edit a special DO sets its points on the special DO form.
 - Points per branch: Deliveries → Admin access → **Points per branch** (admins only, saved in `branch_settings`).
   Off = the branch's DOs earn 0 points (`lib/geo.ts`); switching updates its DOs not delivered yet, never delivered / failed ones.
